@@ -6,7 +6,7 @@ const store = {
   shopifyDomain: localStorage.getItem("jarvis-shopify-domain") || "ogexeis.myshopify.com",
   whatsappNumber: localStorage.getItem("jarvis-whatsapp-number") || "",
   instructions: localStorage.getItem("jarvis-instructions") ||
-    "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo.",
+    "Jarvis, escúchame bien. A partir de ahora eres mi asistente de la tienda Ogexeis. Habla natural, como alguien de República Dominicana, cortés pero cercano. No seas robótico. Usa solo precios, existencias y datos reales registrados. Si no sabes algo, di exactamente: “Déjame revisar eso y enseguida te digo”. Varía las respuestas, no repitas siempre lo mismo y mantén las respuestas cortas.",
   knowledge: localStorage.getItem("jarvis-knowledge") || ""
 };
 
@@ -53,7 +53,7 @@ function addMessage(text, sender = "bot") {
 }
 
 const FALLBACK_REPLY =
-  "Déjame revisar esa información, enseguida regreso con eso. Por ahora puedo ayudarte con productos, ventas y contabilidad.";
+  "Déjame revisar eso y enseguida te digo.";
 
 function answer(message) {
   const text = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
