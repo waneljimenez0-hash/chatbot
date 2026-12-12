@@ -2,6 +2,8 @@ const store = {
   products: JSON.parse(localStorage.getItem("jarvis-products") || "[]"),
   movements: JSON.parse(localStorage.getItem("jarvis-movements") || "[]"),
   examples: JSON.parse(localStorage.getItem("jarvis-examples") || "[]"),
+  shopifyDomain: localStorage.getItem("jarvis-shopify-domain") || "",
+  whatsappNumber: localStorage.getItem("jarvis-whatsapp-number") || "",
   instructions: localStorage.getItem("jarvis-instructions") ||
     "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo."
 };
@@ -18,6 +20,8 @@ function save() {
   localStorage.setItem("jarvis-movements", JSON.stringify(store.movements));
   localStorage.setItem("jarvis-examples", JSON.stringify(store.examples));
   localStorage.setItem("jarvis-instructions", store.instructions);
+  localStorage.setItem("jarvis-shopify-domain", store.shopifyDomain);
+  localStorage.setItem("jarvis-whatsapp-number", store.whatsappNumber);
 }
 
 function toast(message) {
@@ -210,18 +214,48 @@ function renderProducts() {
   store.products.forEach((product) => {
     const item = document.createElement("article");
     item.className = "item";
-    item.innerHTML = `<div><strong>${escapeHTML(product.name)}</strong><span>${money(product.price)} · Stock ${product.stock}</span></div>
-      <button type="button" data-delete="${product.id}" aria-label="Eliminar ${escapeHTML(product.name)}">Eliminar</button>`;
-    list.append(item);
-  });
-  list.querySelectorAll("[data-delete]").forEach((button) => {
-    button.addEventListener("click", () => {
-      store.products = store.products.filter((product) => product.id !== button.dataset.delete);
+    const info = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = product.name;
+    const details = document.createElement("span");
+    details.textContent = `${money(product.price)} · Stock ${product.stock}`;
+    info.append(name, details);
+    const actions = document.createElement("div");
+    actions.className = "item-actions";
+    const share = document.createElement("button");
+    share.type = "button";
+    share.className = "share";
+    share.textContent = "WhatsApp";
+    share.setAttribute("aria-label", `Compartir ${product.name} por WhatsApp`);
+    share.addEventListener("click", () => shareProduct(product));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Eliminar";
+    remove.setAttribute("aria-label", `Eliminar ${product.name}`);
+    remove.addEventListener("click", () => {
+      store.products = store.products.filter((entry) => entry.id !== product.id);
       save();
       renderProducts();
       toast("Producto eliminado");
     });
+    actions.append(share, remove);
+    item.append(info, actions);
+    list.append(item);
   });
+}
+
+function shareProduct(product) {
+  const phone = window.prompt("Escribe el teléfono del cliente con código de país (solo números):");
+  if (!phone) return;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) {
+    toast("Revisa el teléfono e incluye el código de país");
+    return;
+  }
+  const description = product.description ? ` ${product.description}` : "";
+  const availability = product.stock > 0 ? "Disponible" : "Consulta disponibilidad";
+  const message = `¡Hola! Te comparto ${product.name}: ${money(product.price)}. ${availability}.${description}`;
+  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
 }
 
 function escapeHTML(text) {
@@ -337,6 +371,88 @@ $("#exampleForm").addEventListener("submit", (event) => {
   renderExamples();
   toast("Ejemplo guardado para próximas conversaciones");
 });
+
+$("#shopifyDomain").value = store.shopifyDomain;
+$("#whatsappNumber").value = store.whatsappNumber;
+
+function refreshConnectorLinks() {
+  const shop = store.shopifyDomain;
+  $("#openShopify").href = shop
+    ? `https://${shop}/admin/products`
+    : "https://www.shopify.com/";
+  $("#openShopify").textContent = shop ? "Abrir productos en Shopify" : "Abrir Shopify";
+  const number = store.whatsappNumber.replace(/\D/g, "");
+  $("#openWhatsApp").href = number ? `https://wa.me/${number}` : "https://wa.me/";
+}
+
+$("#connectorsForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const domain = $("#shopifyDomain").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (domain && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(domain)) {
+    toast("Usa el dominio tienda.myshopify.com");
+    return;
+  }
+  store.shopifyDomain = domain;
+  save();
+  refreshConnectorLinks();
+  toast("Dominio Shopify guardado");
+});
+
+$("#whatsappForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const phone = $("#whatsappNumber").value.replace(/\D/g, "");
+  if (phone && (phone.length < 8 || phone.length > 15)) {
+    toast("El número debe incluir el código de país");
+    return;
+  }
+  store.whatsappNumber = phone;
+  $("#whatsappNumber").value = phone;
+  save();
+  refreshConnectorLinks();
+  toast("Número de WhatsApp guardado");
+});
+
+function csvCell(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+$("#exportShopify").addEventListener("click", () => {
+  if (!store.products.length) {
+    toast("Primero agrega productos al catálogo");
+    return;
+  }
+  const headers = [
+    "Handle", "Title", "Body (HTML)", "Vendor", "Product Type", "Published",
+    "Option1 Name", "Option1 Value", "Variant Price", "Variant Inventory Tracker",
+    "Variant Inventory Qty", "Variant Inventory Policy", "Variant Fulfillment Service"
+  ];
+  const rows = store.products.map((product) => [
+    `${product.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${product.id.slice(0, 8)}`,
+    product.name,
+    product.description,
+    "Ogexeis",
+    "",
+    "TRUE",
+    "Title",
+    "Default Title",
+    Number(product.price).toFixed(2),
+    "shopify",
+    product.stock,
+    "deny",
+    "manual"
+  ]);
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "ogexeis-productos-shopify.csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+  $("#shopifyStatus").textContent = "CSV descargado. En Shopify, impórtalo desde Productos > Importar y revisa los datos antes de publicarlos.";
+});
+
+refreshConnectorLinks();
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voiceButton = $("#voiceButton");
