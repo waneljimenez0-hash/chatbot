@@ -23,6 +23,7 @@
       <button class="tab active" data-view="chat">Chat</button>
       <button class="tab" data-view="products">Productos</button>
       <button class="tab" data-view="accounting">Contabilidad</button>
+      <button class="tab" data-view="settings">Ajustes</button>
     </nav>
 
     <section id="chat" class="view active">
@@ -67,6 +68,28 @@
         <button type="submit">Registrar</button>
       </form>
       <div id="movementList" class="list"></div>
+    </section>
+
+    <section id="settings" class="view">
+      <form id="instructionsForm" class="card">
+        <h2>Instrucciones de Jarvis</h2>
+        <p class="muted">Estas preferencias se guardan en este teléfono. Jarvis usa reglas locales y no aprende como un modelo de inteligencia artificial.</p>
+        <label>Cómo debe responder
+          <textarea id="instructionsInput" rows="6"></textarea>
+        </label>
+        <button type="submit">Guardar instrucciones</button>
+      </form>
+      <form id="exampleForm" class="card">
+        <h2>Enseñarle una respuesta</h2>
+        <label>Cuando el cliente diga
+          <input name="question" required placeholder="Ej: ¿hacen entregas?">
+        </label>
+        <label>Jarvis debe responder
+          <textarea name="response" rows="3" required placeholder="Escribe la respuesta que quieres usar"></textarea>
+        </label>
+        <button type="submit">Guardar ejemplo</button>
+      </form>
+      <div id="exampleList" class="list"></div>
     </section>
   </main>
 

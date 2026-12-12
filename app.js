@@ -1,18 +1,23 @@
 const store = {
   products: JSON.parse(localStorage.getItem("jarvis-products") || "[]"),
-  movements: JSON.parse(localStorage.getItem("jarvis-movements") || "[]")
+  movements: JSON.parse(localStorage.getItem("jarvis-movements") || "[]"),
+  examples: JSON.parse(localStorage.getItem("jarvis-examples") || "[]"),
+  instructions: localStorage.getItem("jarvis-instructions") ||
+    "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo."
 };
 
 const $ = (selector) => document.querySelector(selector);
-const money = (value) => new Intl.NumberFormat("es-CO", {
+const money = (value) => new Intl.NumberFormat("es-DO", {
   style: "currency",
-  currency: "COP",
+  currency: "DOP",
   maximumFractionDigits: 0
 }).format(value);
 
 function save() {
   localStorage.setItem("jarvis-products", JSON.stringify(store.products));
   localStorage.setItem("jarvis-movements", JSON.stringify(store.movements));
+  localStorage.setItem("jarvis-examples", JSON.stringify(store.examples));
+  localStorage.setItem("jarvis-instructions", store.instructions);
 }
 
 function toast(message) {
@@ -41,6 +46,12 @@ function addMessage(text, sender = "bot") {
 
 function answer(message) {
   const text = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const example = store.examples.find((item) => {
+    const question = item.question.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return text.includes(question) || question.includes(text);
+  });
+  if (example) return example.response;
+
   if (text.includes("subir") && text.includes("producto")) {
     voiceState.step = "product-name";
     return "Dime el nombre del producto.";
@@ -50,8 +61,8 @@ function answer(message) {
     return "Dime el concepto del gasto.";
   }
   if (text.includes("vend") || text.includes("producto") || text.includes("catalog")) {
-    if (!store.products.length) return "No tienes productos registrados.";
-    return "Productos disponibles:\n" + store.products
+    if (!store.products.length) return "Todavía no tengo productos registrados en el catálogo. Agrégalos en la sección Productos y te los muestro.";
+    return "¡Claro! Estos son los productos registrados:\n" + store.products
       .map((product) => `• ${product.name}: ${money(product.price)} (stock ${product.stock})`)
       .join("\n");
   }
@@ -59,17 +70,17 @@ function answer(message) {
     const sales = store.movements
       .filter((movement) => movement.type === "income")
       .reduce((total, movement) => total + movement.amount, 0);
-    return `Ingresos registrados: ${money(sales)}.`;
+    return `Los ingresos registrados son ${money(sales)}. Para saber qué producto se vendió más, registra las ventas por producto en el catálogo.`;
   }
   if (text.includes("contab") || text.includes("gasto") || text.includes("utilidad") || text.includes("saldo")) {
     const income = store.movements.filter((item) => item.type === "income").reduce((total, item) => total + item.amount, 0);
     const expenses = store.movements.filter((item) => item.type === "expense").reduce((total, item) => total + item.amount, 0);
-    return `Ingresos ${money(income)}, gastos ${money(expenses)}, utilidad ${money(income - expenses)}.`;
+    return `Revisé los movimientos registrados: ingresos ${money(income)}, gastos ${money(expenses)} y utilidad ${money(income - expenses)}.`;
   }
   if (text.includes("hola") || text.includes("buenos") || text.includes("buenas")) {
-    return "Hola. Puedo mostrarte productos, contabilidad y ayudarte a registrar datos.";
+    return "¡Hola! Soy Jarvis, de Ogexeis. Puedo revisar tus productos y la contabilidad. ¿Qué necesitas?";
   }
-  return "Puedo ayudarte con: productos, ventas, gastos, ingresos y utilidad.";
+  return "Déjame revisar esa información, enseguida regreso con eso. Por ahora puedo ayudarte con productos, ventas y contabilidad.";
 }
 
 const voiceState = {
@@ -278,6 +289,55 @@ $("#movementForm").addEventListener("submit", (event) => {
   toast("Movimiento registrado");
 });
 
+$("#instructionsInput").value = store.instructions;
+
+$("#instructionsForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  store.instructions = $("#instructionsInput").value.trim();
+  save();
+  toast("Instrucciones guardadas en este teléfono");
+});
+
+function renderExamples() {
+  const list = $("#exampleList");
+  list.replaceChildren();
+  store.examples.forEach((example, index) => {
+    const item = document.createElement("article");
+    item.className = "item";
+    const content = document.createElement("div");
+    const question = document.createElement("strong");
+    question.textContent = `Si dicen: ${example.question}`;
+    const response = document.createElement("span");
+    response.textContent = `Jarvis: ${example.response}`;
+    content.append(question, response);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Eliminar";
+    remove.setAttribute("aria-label", `Eliminar ejemplo ${example.question}`);
+    remove.addEventListener("click", () => {
+      store.examples.splice(index, 1);
+      save();
+      renderExamples();
+      toast("Ejemplo eliminado");
+    });
+    item.append(content, remove);
+    list.append(item);
+  });
+}
+
+$("#exampleForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  store.examples.push({
+    question: data.get("question").trim(),
+    response: data.get("response").trim()
+  });
+  save();
+  event.currentTarget.reset();
+  renderExamples();
+  toast("Ejemplo guardado para próximas conversaciones");
+});
+
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voiceButton = $("#voiceButton");
 let recognition = null;
@@ -351,3 +411,4 @@ if ("serviceWorker" in navigator) {
 addMessage("Hola, soy Jarvis. Pregúntame por productos o contabilidad.");
 renderProducts();
 renderAccounting();
+renderExamples();
