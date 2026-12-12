@@ -1,4 +1,4 @@
-const CACHE = "jarvis-tienda-v5";
+const CACHE = "jarvis-tienda-v6";
 const ASSETS = [
   "./",
   "./index.html",

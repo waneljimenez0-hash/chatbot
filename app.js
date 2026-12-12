@@ -91,6 +91,12 @@ function answer(message) {
   if (text.includes("hola") || text.includes("buenos") || text.includes("buenas")) {
     return "¡Hola! Soy Jarvis, de Ogexeis. Puedo revisar tus productos y la contabilidad. ¿Qué necesitas?";
   }
+  if (text.includes("quien eres") || text.includes("que eres") || text.includes("como te llamas")) {
+    return "Soy Jarvis, el asistente de Ogexeis. Estoy para ayudarte con productos, ventas y contabilidad.";
+  }
+  if (text.includes("entendido") || text.includes("entiendes")) {
+    return "Entendido. Hablaré de forma natural y cercana, sin decirme robótico, y si no tengo una información clara te diré: «Déjame revisar eso y enseguida te digo».";
+  }
   return null;
 }
 
@@ -620,7 +626,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
 
-addMessage("Hola, soy Jarvis. Pregúntame por productos o contabilidad.");
+addMessage("¡Hola! Soy Jarvis de Ogexeis. ¿Qué necesitas?");
 renderProducts();
 renderAccounting();
 renderExamples();
