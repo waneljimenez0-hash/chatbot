@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: jarvis-tienda
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: .
