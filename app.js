@@ -52,11 +52,24 @@ function addMessage(text, sender = "bot") {
   $("#messages").scrollTop = $("#messages").scrollHeight;
 }
 
-const FALLBACK_REPLY =
-  "Déjame revisar eso y enseguida te digo.";
+const FALLBACK_REPLIES = [
+  "Déjame revisar eso y enseguida te digo.",
+  "Ese dato no lo tengo confirmado ahora mismo. ¿Quieres que revise los productos o la contabilidad?",
+  "No me queda claro ese dato todavía. Dime si te refieres a un producto, una venta o un movimiento."
+];
+let fallbackIndex = 0;
+
+function fallbackReply() {
+  const reply = FALLBACK_REPLIES[fallbackIndex % FALLBACK_REPLIES.length];
+  fallbackIndex += 1;
+  return reply;
+}
 
 function answer(message) {
   const text = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/^(hi|hey|hello|hola|saludos|buenos dias|buenas tardes|buenas noches)\b/.test(text)) {
+    return "¡Hola! Soy Jarvis de Ogexeis. ¿Qué necesitas?";
+  }
   const example = store.examples.find((item) => {
     const question = item.question.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     return text.includes(question) || question.includes(text);
@@ -87,9 +100,6 @@ function answer(message) {
     const income = store.movements.filter((item) => item.type === "income").reduce((total, item) => total + item.amount, 0);
     const expenses = store.movements.filter((item) => item.type === "expense").reduce((total, item) => total + item.amount, 0);
     return `Revisé los movimientos registrados: ingresos ${money(income)}, gastos ${money(expenses)} y utilidad ${money(income - expenses)}.`;
-  }
-  if (text.includes("hola") || text.includes("buenos") || text.includes("buenas")) {
-    return "¡Hola! Soy Jarvis, de Ogexeis. Puedo revisar tus productos y la contabilidad. ¿Qué necesitas?";
   }
   if (text.includes("quien eres") || text.includes("que eres") || text.includes("como te llamas")) {
     return "Soy Jarvis, el asistente de Ogexeis. Estoy para ayudarte con productos, ventas y contabilidad.";
@@ -202,7 +212,7 @@ async function processMessage(message) {
 
   const localReply = answer(text);
   if (localReply !== null) return localReply;
-  if (!store.apiBaseUrl) return FALLBACK_REPLY;
+  if (!store.apiBaseUrl) return fallbackReply();
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
