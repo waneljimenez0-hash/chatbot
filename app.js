@@ -2,7 +2,7 @@ const store = {
   products: JSON.parse(localStorage.getItem("jarvis-products") || "[]"),
   movements: JSON.parse(localStorage.getItem("jarvis-movements") || "[]"),
   examples: JSON.parse(localStorage.getItem("jarvis-examples") || "[]"),
-  shopifyDomain: localStorage.getItem("jarvis-shopify-domain") || "",
+  shopifyDomain: localStorage.getItem("jarvis-shopify-domain") || "ogexeis.myshopify.com",
   whatsappNumber: localStorage.getItem("jarvis-whatsapp-number") || "",
   instructions: localStorage.getItem("jarvis-instructions") ||
     "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo."
