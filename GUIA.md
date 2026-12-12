@@ -17,15 +17,47 @@ python3 -m http.server 8080
 
 Abre `http://localhost:8080` en el teléfono solo si está en la misma red. Para instalar como PWA se recomienda HTTPS.
 
-## WhatsApp
+## Gemini, Shopify y respuesta automática por WhatsApp
 
-La PWA puede abrir WhatsApp con `wa.me/<numero>?text=<mensaje>`. Esta integración no envía mensajes automáticamente: el dueño confirma cada mensaje desde WhatsApp.
+La app móvil se sirve como sitio estático. Para que Gemini responda con lenguaje natural y WhatsApp conteste automáticamente, se necesita el backend privado que está en `whatsapp-backend/`. No pegues claves en el código, en el navegador ni en este chat.
 
-Desde `Ajustes > Conectores`, guarda el dominio `tienda.myshopify.com` y el número de WhatsApp Business con código de país. En cada producto puedes preparar un mensaje para el teléfono del cliente; WhatsApp siempre pide confirmar antes de enviarlo.
+### Publicar el backend en Render
 
-## Shopify
+1. En Render crea un **New Web Service** desde el repositorio `waneljimenez0-hash/chatbot`, rama `main`.
+2. Usa **Root Directory** `whatsapp-backend`, runtime Python, **Build Command** `pip install -r requirements.txt` y **Start Command** `python server.py`.
+3. En **Environment**, agrega los valores siguientes. Los valores marcados como secretos se obtienen en las plataformas correspondientes; nunca los compartas en el chat:
 
-En `Ajustes > Conectores`, guarda el dominio de Shopify para abrir el administrador de productos y exporta el catálogo como CSV compatible con la importación de Shopify. Revisa el archivo y confirma la importación dentro de Shopify. La app no guarda tokens de administración en el navegador; para sincronizar productos directamente se necesita un backend privado con credenciales seguras.
+| Variable | Valor |
+|---|---|
+| `GEMINI_API_KEY` | Clave de Gemini API de Google AI Studio. La disponibilidad gratuita tiene límites que pueden cambiar. |
+| `GEMINI_MODEL` | `gemini-2.5-flash` |
+| `JARVIS_INSTRUCTIONS` | Reglas de respuesta del negocio; opcional. |
+| `STORE_KNOWLEDGE` | Horarios, entregas, pagos, cambios y otra información confirmada del negocio. |
+| `SHOPIFY_STORE_DOMAIN` | `ogexeis.myshopify.com` |
+| `SHOPIFY_ACCESS_TOKEN` | Token privado de una app Shopify con permiso `read_products`. **Secreto.** |
+| `SHOPIFY_API_VERSION` | `2026-07` |
+| `WHATSAPP_TOKEN` | Token de WhatsApp Cloud API. **Secreto.** |
+| `WHATSAPP_PHONE_NUMBER_ID` | ID del número que muestra Meta. |
+| `WHATSAPP_VERIFY_TOKEN` | Frase aleatoria que tú eliges y volverás a usar en Meta. **Secreto.** |
+| `WHATSAPP_APP_SECRET` | App Secret de Meta. **Secreto.** |
+| `WHATSAPP_GRAPH_VERSION` | Versión vigente de Graph API indicada por Meta, por ejemplo `v25.0`. |
+| `ALLOWED_ORIGINS` | `https://chatbot-l82o.onrender.com` |
+
+4. Después del despliegue, Render mostrará la URL del backend. En la app abre **Ajustes > Conectores**, pega esa URL en **URL del backend seguro**, guarda y pulsa **Probar conexión**.
+5. En Meta Developers configura el webhook con `https://TU-BACKEND.onrender.com/webhook`, usa el mismo `WHATSAPP_VERIFY_TOKEN`, guarda y suscribe el campo **messages**.
+6. Verifica desde Meta con un mensaje de prueba. WhatsApp Cloud API exige que la cuenta, número, permisos y webhook estén aprobados/configurados por Meta.
+
+### Información para enseñarle a Jarvis
+
+En **Ajustes > Información del negocio para Gemini** escribe solo datos confirmados: horarios, zonas de entrega, métodos de pago, cambios y estilo de atención. Esa información se guarda en el teléfono y se envía al backend junto con la pregunta. Para que también la use WhatsApp, agrega esos mismos hechos a `STORE_KNOWLEDGE` en Render. El servicio no guarda conversaciones como memoria y no aprende por sí solo; actualiza esas instrucciones o ejemplos cuando cambie la información.
+
+### Shopify
+
+La app consulta los productos activos de Shopify desde el backend; no expone el token en la app pública. Para subir o editar productos de forma automática aún hace falta habilitar permisos de escritura y aprobación explícita; por ahora, las respuestas de clientes solo consultan el catálogo.
+
+### Privacidad y límites
+
+Los mensajes de voz escritos/transcritos y las preguntas se envían a Google Gemini si conectas el backend. Los mensajes entrantes de WhatsApp se procesan por Gemini y el catálogo de Shopify. No se guarda historial de clientes. El endpoint de chat tiene un límite diario local de 100 consultas y límite por IP. Los planes gratuitos pueden cambiar, tener cuotas, y los servicios gratuitos de Render pueden dormir entre solicitudes.
 
 ## Alexa
 

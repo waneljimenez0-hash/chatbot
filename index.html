@@ -77,6 +77,9 @@
         <label>Cómo debe responder
           <textarea id="instructionsInput" rows="6"></textarea>
         </label>
+        <label>Información del negocio para Gemini
+          <textarea id="knowledgeInput" rows="6" placeholder="Ej: horarios, zona de entrega, métodos de pago, cambios y devoluciones. No incluyas contraseñas ni datos privados."></textarea>
+        </label>
         <button type="submit">Guardar instrucciones</button>
       </form>
       <form id="exampleForm" class="card">
@@ -93,11 +96,22 @@
       <section class="card">
         <h2>Conectores</h2>
         <form id="connectorsForm">
+          <h3>Jarvis con Gemini y WhatsApp automático</h3>
+          <label>URL del backend seguro
+            <input id="apiBaseUrl" name="apiBaseUrl" type="url" inputmode="url" placeholder="https://jarvis-whatsapp-api.onrender.com">
+          </label>
+          <div class="connector-actions">
+            <button type="submit">Guardar conectores</button>
+            <button id="testApi" type="button" class="secondary">Probar conexión</button>
+          </div>
+          <p id="apiStatus" class="muted" role="status">El backend debe desplegarse y configurarse en Render antes de activar Gemini o WhatsApp automático.</p>
+          <p class="muted">Si configuras Gemini, los mensajes y los datos que compartas se procesan con Google. No pegues aquí claves ni tokens: se configuran como secretos en el backend de Render.</p>
+          <hr>
           <h3>Shopify</h3>
           <label>Dominio de la tienda
             <input id="shopifyDomain" name="shopifyDomain" placeholder="mitienda.myshopify.com" inputmode="url">
           </label>
-          <button type="submit">Guardar conectores</button>
+          <button type="submit">Guardar tienda Shopify</button>
         </form>
         <div class="connector-actions">
           <button id="exportShopify" type="button" class="secondary">Exportar catálogo Shopify (CSV)</button>

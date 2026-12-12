@@ -2,10 +2,12 @@ const store = {
   products: JSON.parse(localStorage.getItem("jarvis-products") || "[]"),
   movements: JSON.parse(localStorage.getItem("jarvis-movements") || "[]"),
   examples: JSON.parse(localStorage.getItem("jarvis-examples") || "[]"),
+  apiBaseUrl: localStorage.getItem("jarvis-api-url") || "",
   shopifyDomain: localStorage.getItem("jarvis-shopify-domain") || "ogexeis.myshopify.com",
   whatsappNumber: localStorage.getItem("jarvis-whatsapp-number") || "",
   instructions: localStorage.getItem("jarvis-instructions") ||
-    "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo."
+    "Eres Jarvis, el asistente de la tienda Ogexeis en República Dominicana. Sé amable, natural y breve. Usa el catálogo y los movimientos guardados para responder sobre productos y contabilidad; nunca inventes precios, existencias ni balances. Si no sabes algo, di: “Déjame revisar esa información, enseguida regreso con eso”. Varía tus respuestas y no repitas siempre lo mismo.",
+  knowledge: localStorage.getItem("jarvis-knowledge") || ""
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -19,7 +21,9 @@ function save() {
   localStorage.setItem("jarvis-products", JSON.stringify(store.products));
   localStorage.setItem("jarvis-movements", JSON.stringify(store.movements));
   localStorage.setItem("jarvis-examples", JSON.stringify(store.examples));
+  localStorage.setItem("jarvis-api-url", store.apiBaseUrl);
   localStorage.setItem("jarvis-instructions", store.instructions);
+  localStorage.setItem("jarvis-knowledge", store.knowledge);
   localStorage.setItem("jarvis-shopify-domain", store.shopifyDomain);
   localStorage.setItem("jarvis-whatsapp-number", store.whatsappNumber);
 }
@@ -47,6 +51,9 @@ function addMessage(text, sender = "bot") {
   $("#messages").append(message);
   $("#messages").scrollTop = $("#messages").scrollHeight;
 }
+
+const FALLBACK_REPLY =
+  "Déjame revisar esa información, enseguida regreso con eso. Por ahora puedo ayudarte con productos, ventas y contabilidad.";
 
 function answer(message) {
   const text = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -84,7 +91,7 @@ function answer(message) {
   if (text.includes("hola") || text.includes("buenos") || text.includes("buenas")) {
     return "¡Hola! Soy Jarvis, de Ogexeis. Puedo revisar tus productos y la contabilidad. ¿Qué necesitas?";
   }
-  return "Déjame revisar esa información, enseguida regreso con eso. Por ahora puedo ayudarte con productos, ventas y contabilidad.";
+  return null;
 }
 
 const voiceState = {
@@ -108,7 +115,7 @@ function numberFromSpeech(text) {
   return Number(match[0].replace(",", "."));
 }
 
-function processMessage(message) {
+async function processMessage(message) {
   const text = message.trim();
   const normalized = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -187,7 +194,47 @@ function processMessage(message) {
     return "Cancelé el gasto.";
   }
 
-  return answer(text);
+  const localReply = answer(text);
+  if (localReply !== null) return localReply;
+  if (!store.apiBaseUrl) return FALLBACK_REPLY;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(`${store.apiBaseUrl}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "omit",
+      signal: controller.signal,
+      body: JSON.stringify({
+        message: text,
+        instructions: store.instructions,
+        knowledge: store.knowledge,
+        examples: store.examples.slice(0, 15),
+        products: store.products.slice(0, 50).map((product) => ({
+          name: product.name,
+          price: product.price,
+          stock: product.stock,
+          description: String(product.description || "").slice(0, 300)
+        })),
+        accounting: {
+          income: store.movements.filter((item) => item.type === "income").reduce((sum, item) => sum + item.amount, 0),
+          expenses: store.movements.filter((item) => item.type === "expense").reduce((sum, item) => sum + item.amount, 0)
+        }
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || typeof data.reply !== "string") {
+      throw new Error(data.error || "Respuesta inválida del asistente");
+    }
+    return data.reply;
+  } catch (error) {
+    console.error("No se pudo consultar el backend de Jarvis:", error);
+    return "No pude conectar con Gemini ahora mismo. Revisa la conexión del backend en Ajustes; " +
+      "mientras tanto puedo mostrar los productos y balances guardados aquí.";
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 $("#chatForm").onsubmit = (event) => {
@@ -197,8 +244,8 @@ $("#chatForm").onsubmit = (event) => {
   if (!text) return;
   addMessage(text, "user");
   input.value = "";
-  setTimeout(() => {
-    const reply = processMessage(text);
+  setTimeout(async () => {
+    const reply = await processMessage(text);
     addMessage(reply);
     speak(reply);
   }, 200);
@@ -324,10 +371,12 @@ $("#movementForm").addEventListener("submit", (event) => {
 });
 
 $("#instructionsInput").value = store.instructions;
+$("#knowledgeInput").value = store.knowledge;
 
 $("#instructionsForm").addEventListener("submit", (event) => {
   event.preventDefault();
   store.instructions = $("#instructionsInput").value.trim();
+  store.knowledge = $("#knowledgeInput").value.trim();
   save();
   toast("Instrucciones guardadas en este teléfono");
 });
@@ -374,6 +423,7 @@ $("#exampleForm").addEventListener("submit", (event) => {
 
 $("#shopifyDomain").value = store.shopifyDomain;
 $("#whatsappNumber").value = store.whatsappNumber;
+$("#apiBaseUrl").value = store.apiBaseUrl;
 
 function refreshConnectorLinks() {
   const shop = store.shopifyDomain;
@@ -387,15 +437,61 @@ function refreshConnectorLinks() {
 
 $("#connectorsForm").addEventListener("submit", (event) => {
   event.preventDefault();
+  const apiText = $("#apiBaseUrl").value.trim().replace(/\/+$/, "");
+  let apiUrl = "";
+  if (apiText) {
+    try {
+      const parsed = new URL(apiText);
+      if (parsed.username || parsed.password || parsed.search || parsed.hash ||
+          (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1")) {
+        throw new Error("URL no segura");
+      }
+      apiUrl = parsed.origin;
+    } catch {
+      toast("Escribe una URL HTTPS válida del backend");
+      return;
+    }
+  }
   const domain = $("#shopifyDomain").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/+$/, "");
   if (domain && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(domain)) {
     toast("Usa el dominio tienda.myshopify.com");
     return;
   }
+  store.apiBaseUrl = apiUrl;
   store.shopifyDomain = domain;
   save();
   refreshConnectorLinks();
-  toast("Dominio Shopify guardado");
+  $("#apiStatus").textContent = apiUrl
+    ? "URL del backend guardada. Comprueba la conexión; Gemini y WhatsApp requieren configurar secretos en Render."
+    : "El backend automático aún no está configurado.";
+  toast("Conectores guardados");
+});
+
+$("#testApi").addEventListener("click", async () => {
+  const apiText = $("#apiBaseUrl").value.trim().replace(/\/+$/, "");
+  if (!apiText) {
+    toast("Primero escribe la URL del backend");
+    return;
+  }
+  $("#apiStatus").textContent = "Probando conexión...";
+  try {
+    const parsed = new URL(apiText);
+    if (parsed.username || parsed.password || parsed.search || parsed.hash ||
+        (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1")) {
+      throw new Error("URL no segura");
+    }
+    const apiUrl = parsed.origin;
+    const response = await fetch(`${apiUrl}/health`, { credentials: "omit" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const status = await response.json();
+    $("#apiStatus").textContent =
+      `Backend conectado · Gemini ${status.gemini ? "listo" : "falta su clave"} · ` +
+      `WhatsApp ${status.whatsapp ? "configurado" : "faltan credenciales"} · ` +
+      `Shopify ${status.shopify ? "configurado" : "falta token de lectura"}.`;
+  } catch (error) {
+    $("#apiStatus").textContent = "No se pudo conectar. Verifica que el backend esté publicado y que la URL sea correcta.";
+    console.error("Prueba de conexión con Jarvis fallida:", error);
+  }
 });
 
 $("#whatsappForm").addEventListener("submit", (event) => {
@@ -483,10 +579,10 @@ if (SpeechRecognition) {
     speak(reply);
   };
 
-  recognition.onresult = (event) => {
+  recognition.onresult = async (event) => {
     const text = event.results[0][0].transcript.trim();
     addMessage(text, "user");
-    const reply = processMessage(text);
+    const reply = await processMessage(text);
     addMessage(reply);
     speak(reply);
   };
