@@ -10,7 +10,7 @@ if not gemini_api_key:
     st.info("Por favor, ingresa tu clave de Gemini para continuar.", icon="🗝️")
 else:
     genai.configure(api_key=gemini_api_key)
-    model = genai.GenerativeModel("gemini-1.5-flash-002")
+    model = genai.GenerativeModel("gemini-3.8-flash")
 
     if "chat" not in st.session_state:
         st.session_state.chat = model.start_chat(history=[])
@@ -31,3 +31,4 @@ else:
         with st.chat_message("assistant"):
             st.markdown(respuesta.text)
         st.session_state.messages.append({"role": "assistant", "content": respuesta.text})
+
