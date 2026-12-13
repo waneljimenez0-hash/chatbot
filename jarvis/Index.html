@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es-DO">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jarvis — Tu Asistente</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="header">
+    <div class="header-left">
+      <h1>Jarvis</h1>
+      <p>Asistente de Tienda • República Dominicana</p>
+    </div>
+    <div class="header-right">
+      <button class="icon-btn" id="callButton" title="Llamar a Jarvis">📞</button>
+      <button class="icon-btn" id="keyButton" title="Configurar clave">🔑</button>
+    </div>
+  </div>
+
+  <div id="messages"></div>
+
+  <div class="input-area">
+    <form id="chatForm" class="input-wrapper">
+      <input type="text" id="chatInput" placeholder="Escríbele a Jarvis..." autocomplete="off">
+      <button type="button" class="btn btn-mic" id="micButton" title="Hablar">🎤</button>
+      <button type="submit" class="btn btn-primary">Enviar</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
