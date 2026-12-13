@@ -31,4 +31,4 @@ else:
         with st.chat_message("assistant"):
             st.markdown(respuesta.text)
         st.session_state.messages.append({"role": "assistant", "content": respuesta.text})
-
+        
