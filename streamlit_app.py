@@ -1,4 +1,5 @@
-import streamlit as st
+
+   import streamlit as st
 from openai import OpenAI
 
 st.title("💬 Jarvis - Tu Asistente")
@@ -31,7 +32,7 @@ else:
             st.markdown(prompt)
 
         stream = client.chat.completions.create(
-            model="gemini-1.5-flash",
+            model="gemini-3.8-flash",
             messages=[
                 {"role": m["role"], "content": m["content"]}
                 for m in st.session_state.messages
