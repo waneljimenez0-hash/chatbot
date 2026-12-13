@@ -6,7 +6,7 @@ from google.genai import types
 st.set_page_config(page_title="Jarvis - Tu Asistente", page_icon="💬")
 
 # Modelos en orden de preferencia: si el primero falla, prueba el siguiente
-MODELOS = ["gemini-3.5-flash", "gemini-2.5-flash-lite"]
+MODELOS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
 INSTRUCCIONES = (
     "Eres Jarvis, el asistente personal de una tienda online en República Dominicana. "
@@ -67,7 +67,7 @@ if prompt:
     ]
 
     respuesta_texto = None
-    ultimo_error = None
+    errores = []
     for modelo in MODELOS:
         try:
             chat = client.chats.create(
@@ -78,12 +78,13 @@ if prompt:
             respuesta_texto = chat.send_message(prompt).text
             break
         except Exception as e:
-            ultimo_error = e
+            errores.append(f"{modelo}: {e}")
 
     with st.chat_message("assistant"):
         if respuesta_texto:
             st.markdown(respuesta_texto)
             st.session_state.mensajes.append({"rol": "assistant", "texto": respuesta_texto})
         else:
-            st.error(f"No pude responder. Detalle: {ultimo_error}")
-
+            st.error("No pude responder. Detalle de cada modelo probado:")
+            for err in errores:
+                st.code(err)
