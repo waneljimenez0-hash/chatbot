@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>J.A.R.V.I.S - Og exis</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#020617;color:#e2f3ff;font-family:'Segoe UI',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  #top{padding:18px 20px 10px;display:flex;justify-content:space-between;align-items:center}
+  #top h1{font-size:22px;letter-spacing:4px;color:#38bdf8;text-shadow:0 0 15px #38bdf8}
+  #top span{font-size:11px;color:#22c55e;border:1px solid #22c55e;padding:4px 10px;border-radius:20px}
+  #chat{flex:1;overflow-y:auto;padding:15px 18px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:85%;padding:12px 15px;border-radius:18px;font-size:15px;line-height:1.4}
+  .jarvis{background:#0f172a;border:1px solid #1e293b;align-self:flex-start;border-bottom-left-radius:4px}
+  .yo{background:#0369a1;align-self:flex-end;border-bottom-right-radius:4px;color:white}
+  .caja{background:#0f172a;border:1px solid #38bdf8;border-radius:15px;padding:14px;margin-top:5px;font-size:14px}
+  .caja b{color:#38bdf8}
+  #bottom{padding:10px 15px 22px;background:linear-gradient(to top,#020617,transparent);display:flex;flex-direction:column;align-items:center;gap:12px}
+  #btn-mic{width:76px;height:76px;border-radius:50%;border:none;background:radial-gradient(circle,#0ea5e9,#0369a1);font-size:34px;box-shadow:0 0 0 6px rgba(14,165,233,.15),0 0 30px #0ea5e9;cursor:pointer}
+  #btn-mic.escuchando{background:radial-gradient(circle,#ef4444,#991b1b);box-shadow:0 0 0 8px rgba(239,68,68,.2),0 0 40px #ef4444;animation:latido 1s infinite}
+  @keyframes latido{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+  #texto-mic{font-size:12px;color:#94a3b8;letter-spacing:1px}
+  #input-box{display:flex;width:100%;background:#0f172a;border:1px solid #1e293b;border-radius:25px;padding:5px 5px 5px 15px}
+  #input-box input{flex:1;background:transparent;border:none;outline:none;color:white;font-size:15px}
+  #input-box button{background:#0ea5e9;border:none;color:white;width:38px;height:38px;border-radius:50%;font-size:18px}
+  #modelo{
