@@ -1,12 +1,3 @@
-/* Jarvis — JavaScript autónomo para una página HTML vacía.
- * Inclúyelo como único script de la aplicación; no lo mezcles con el script anterior.
- * Sin librerías. Inventario y caja locales, sin conexión con Shopify ni WhatsApp.
- * DEMO PERSONAL: clave solo en memoria. Para publicar a clientes, usa un backend
- * autenticado con la clave en el servidor, límites de uso y protección de datos.
- * La IA recibe historial, catálogo y caja únicamente tras tu autorización.
- * Los comandos locales funcionan sin IA. La voz depende del navegador y HTTPS.
- * Caja = ingresos - gastos registrados; NO es beneficio contable ni fiscal.
- */
 (() => {
   'use strict';
   const API = 'https://generativelanguage.googleapis.com/v1beta/';
