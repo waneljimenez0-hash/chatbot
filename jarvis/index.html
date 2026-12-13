@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1624">
+<title>Jarvis</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; background: #070b12; color: #f8fafc; font-family: system-ui, sans-serif; }
+  #cargando { padding: 24px; font-size: 18px; }
+</style>
+</head>
+<body>
+  <p id="cargando">Cargando Jarvis...</p>
+  <script src="app.js?v=10"></script>
+  <script>
+    // Si app.js no cargó o está incompleto, esta frase se queda en pantalla
+    setTimeout(function () {
+      var el = document.getElementById("cargando");
+      if (el) el.textContent = "Jarvis no pudo cargar app.js. Revisa que el archivo esté subido completo (unos 37 KB).";
+    }, 4000);
+  </script>
+</body>
+</html>
