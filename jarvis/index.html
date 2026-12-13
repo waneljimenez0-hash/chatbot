@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#00c853">
+    <title>Jarvis - Asistente de Tienda</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --primario: #00c853;
+            --texto: #f1f5f9;
+            --mensaje-usuario: #1e40af;
+            --mensaje-jarvis: #334155;
+            --error: #ef4444;
+            --exito: #10b981;
+        }
+        body { background: var(--bg); color: var(--texto); min-height: 100vh; }
+
+        /* 🔒 PANTALLA DE CONFIGURACIÓN INICIAL */
+        #pantalla-config {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            padding: 2rem;
+        }
+        #pantalla-config h1 {
+            color: var(--primario);
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+        #pantalla-config p {
+            opacity: 0.7;
+            margin-bottom: 2rem;
+            text-align: center;
+            max-width: 320px;
+        }
+        #entrada-clave {
+            width: 100%;
+            max-width: 340px;
+            padding: 0.9rem 1rem;
+            font-size: 0.95rem;
+            border-radius: 8px;
+            border: 2px solid #333;
+            background: var(--panel);
+            color: var(--texto);
+            margin-bottom: 1rem;
+        }
+        #btn-confirmar {
+            width: 100%;
+            max-width: 340px;
+            padding: 0.9rem;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 8px;
+            background: var(--primario);
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #mensaje-estado {
+            margin-top: 1.2rem;
+            font-size: 0.95rem;
+            text-align: center;
+            min-height: 1.5rem;
+        }
+        .exito { color: var(--exito); }
+        .error { color: var(--error); }
+
+        /* 📱 CONTENIDO PRINCIPAL — OCULTO AL PRINCIPIO */
+        #contenido-principal { display: none; }
+
+        header { padding: 1rem; text-align: center; background: var(--panel); }
+        header h1 { font-size: 1.6rem; color: var(--primario); }
+        header p { font-size: 0.85rem; opacity: 0.7; }
+        
+        .pestañas { display: flex; padding: 0.5rem; gap: 0.5rem; background: var(--panel); }
+        .pestaña { flex: 1; padding: 0.7rem; border: none; border-radius: 6px; background: transparent; color: var(--texto); font-size: 0.95rem; cursor: pointer; }
+        .pestaña.activa { background: var(--primario); color: #000; font-weight: bold; }
+        
+        #area-chat { padding: 1rem; overflow-y: auto; height: 55vh; }
+        .mensaje { max-width: 85%; margin-bottom: 1rem; padding: 0.8rem 1rem; border-radius: 12px; line-height: 1.5; }
+        .mensaje.usuario { background: var(--mensaje-usuario); margin-left: auto; border-bottom-right-radius: 3px; }
+        .mensaje.asistente { background: var(--mensaje-jarvis); margin-right: auto; border-bottom-left-radius: 3px; }
+        
+        .entrada { display: flex; padding: 1rem; gap: 0.5rem; background: var(--panel); align-items: center; }
+        #entrada-mensaje { flex: 1; padding: 0.8rem 1rem; border-radius: 6px; border: none; background: var(--bg); color: var(--texto); font-size: 1rem; }
+        button { padding: 0.8rem 1rem; border: none; border-radius: 6px; font-size: 0.95rem; cursor: pointer; font-weight: bold; }
+        #btn-hablar { background: #ff9800; color: #000; min-width: 85px; }
+        #btn-enviar { background: var(--primario); color: #000; min-width: 85px; }
+        #btn-hablar.escuchando { background: #ef4444; color: white; }
+        
+        .pestaña-contenido { display: none; }
+        .pestaña-contenido.activo { display: block; }
+        .form-seccion { padding: 1rem; }
+        input, select { width: 100%; padding: 0.7rem; margin: 0.4rem 0; border-radius: 4px; border: none; background: var(--panel); color: var(--texto); }
+        button.pequeño { padding: 0.6rem 1rem; margin-top: 0.5rem; }
+        h3, h4 { margin: 1rem 0 0.5rem 0; color: var(--primario); }
+        .item-lista { padding: 0.6rem; border-bottom: 1px solid #2a3342; }
+    </style>
+</head>
+<body>
+
+<!-- 🔑 PANTALLA DE CLAVE API DE GEMINI -->
+<div id="pantalla-config">
+    <h1>🤖 JARVIS</h1>
+    <p>¡Bienvenido! Para empezar, pega tu clave API de Gemini a continuación. Solo tienes que hacerlo una vez.</p>
+    <input type="password" id="entrada-clave" placeholder="Pega aquí tu clave API de Gemini...">
+    <button id="btn-confirmar">Confirmar y conectar</button>
+    <div id="mensaje-estado"></div>
+</div>
+
+<!-- 📱 CONTENIDO PRINCIPAL -->
+<div id="contenido-principal">
+    <header>
+        <h1>🤖 JARVIS</h1>
+        <p>Asistente de Tienda — versión 7 · Gemini</p>
+    </header>
+
+    <div class="pestañas">
+        <button class="pestaña activa" data-pestaña="chat">💬 Chat</button>
+        <button class="pestaña" data-pestaña="productos">📦 Productos</button>
+        <button class="pestaña" data-pestaña="contabilidad">💰 Contabilidad</button>
+    </div>
+
+    <!-- === Pestaña Chat === -->
+    <div id="chat" class="pestaña-contenido activo">
+        <div id="area-chat">
+            <div class="mensaje asistente">
+                <p>¡Confirmado! ✅ Ahora sí, estoy listo. ¿En qué te ayudo hoy con la tienda? 😊</p>
+            </div>
+        </div>
+        
+        <div class="entrada">
+            <input type="text" id="entrada-mensaje" placeholder="Escribe tu mensaje...">
+            <button id="btn-hablar">🎤 Hablar</button>
+            <button id="btn-enviar">Enviar</button>
+        </div>
+    </div>
+
+    <!-- === Pestaña Productos === -->
+    <div id="productos" class="pestaña-contenido">
+        <div class="form-seccion">
+            <h3>📦 Agregar Producto</h3>
+            <input type="text" id="prod-nombre" placeholder="Nombre del producto">
+            <input type="number" id="prod-precio" placeholder="Precio en RD$">
+            <input type="number" id="prod-cantidad" placeholder="Cantidad">
+            <button class="pequeño" onclick="agregarProducto()">Guardar Producto</button>
+            
+            <h4>Inventario:</h4>
+            <div id="lista-productos"></div>
+        </div>
+    </div>
+
+    <!-- === Pestaña Contabilidad === -->
+    <div id="contabilidad" class="pestaña-contenido">
+        <div class="form-seccion">
+            <h3>💰 Registrar Movimiento</h3>
+            <select id="mov-tipo">
+                <option value="ingreso">Ingreso / Venta</option>
+                <option value="gasto">Gasto / Salida</option>
+            </select>
+            <input type="number" id="mov-monto" placeholder="Monto en RD$">
+            <input type="text" id="mov-desc" placeholder="Descripción">
+            <button class="pequeño" onclick="registrarMovimiento()">Guardar Movimiento</button>
+            
+            <h4>Resumen:</h4>
+            <p><strong>Saldo actual:</strong> RD$ <span id="saldo-total">0</span></p>
+            <h4>Historial:</h4>
+            <div id="lista-movimientos"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==========================================
+// 🔑 SISTEMA DE CLAVE API
+// ==========================================
+let GEMINI_API_KEY = localStorage.getItem("jarvis-gemini-key") || "";
+const GEMINI_URL_BASE = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-002:generateContent";
+
+const pantallaConfig = document.getElementById("pantalla-config");
+const contenidoPrincipal = document.getElementById("contenido-principal");
+const entradaClave = document.getElementById("entrada-clave");
+const btnConfirmar = document.getElementById("btn-confirmar");
+const mensajeEstado = document.getElementById("mensaje-estado");
+
+// Si ya tiene clave guardada, entrar directo
+if (GEMINI_API_KEY && GEMINI_API_KEY.length > 20) {
+    mostrarContenido();
+}
+
+function mostrarContenido() {
+    pantallaConfig.style.display = "none";
+    contenidoPrincipal.style.display = "block";
+}
+
+btnConfirmar.addEventListener("click", verificarYGuardarClave);
+entradaClave.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") verificarYGuardarClave();
+});
+
+function verificarYGuardarClave() {
+    const clave = entradaClave.value.trim();
+    
+    if (!clave) {
+        mensajeEstado.textContent = "⚠️ Por favor pega tu clave API primero";
+        mensajeEstado.className = "error";
+        return;
+    }
+    
+    if (!clave.startsWith("AIza")) {
+        mensajeEstado.textContent = "❌ Esa no parece una clave válida. Debe empezar con AIza...";
+        mensajeEstado.className = "error";
+        return;
+    }
+    
+    // ✅ Clave válida — guardar y entrar
+    GEMINI_API_KEY = clave;
+    localStorage.setItem("jarvis-gemini-key", clave);
+    
+    mensajeEstado.textContent = "✅ ¡Confirmado! Conectando...";
+    mensajeEstado.className = "exito";
+    
+    setTimeout(() => {
+        mostrarContenido();
+    }, 800);
+}
+
+// ==========================================
+// 💬 FUNCIONES DE CHAT, VOZ Y PESTAÑAS
+// ==========================================
+
+// Cambiar pestañas
+document.addEventListener("click", (e) => {
+    if (e.target.classList.contains("pestaña")) {
+        document.querySelectorAll(".pestaña").forEach(p => p.classList.remove("activa"));
+        document.querySelectorAll(".pestaña-contenido").forEach(c => c.classList.remove("activo"));
+        e.target.classList.add("activa");
+        document.getElementById(e.target.dataset.pestaña).classList.add("activo");
+    }
+});
+
+// 📦 PRODUCTOS
+function obtenerProductos() {
+    return JSON.parse(localStorage.getItem("jarvis-productos") || "[]");
+}
+function guardarProductos(lista) {
+    localStorage.setItem("jarvis-productos", JSON.stringify(lista));
+    renderizarProductos();
+}
+function agregarProducto() {
+    const nombre = document.getElementById("prod-nombre").value.trim();
+    const precio = parseFloat(document.getElementById("prod-precio").value) || 0;
+    const cantidad = parseInt(document.getElementById("prod-cantidad").value) || 0;
+    if (!nombre) return alert("Escribe el nombre del producto");
+    
+    const productos = obtenerProductos();
+    productos.push({ nombre, precio, cantidad, id: Date.now() });
+    guardarProductos(productos);
+    
+    document.getElementById("prod-nombre").value = "";
+    document.getElementById("prod-precio").value = "";
+    document.getElementById("prod-cantidad").value = "";
+}
+function renderizarProductos() {
+    const lista = obtenerProductos();
+    const contenedor = document.getElementById("lista-productos");
+    contenedor.innerHTML = lista.length === 0 
+        ? "<p style='opacity:0.6'>No hay productos registrados</p>"
+        : lista.map(p => `
+            <div class="item-lista">
+                <strong>${p.nombre}</strong><br>
+                Precio: RD$${p.precio} | Cantidad: ${p.cantidad}
+            </div>
+        `).join("");
+}
+
+// 💰 CONTABILIDAD
+function obtenerMovimientos() {
+    return JSON.parse(localStorage.getItem("jarvis-movimientos") || "[]");
+}
+function guardarMovimiento(tipo, monto, desc) {
+    const movimientos = obtenerMovimientos();
+    movimientos.push({ tipo, monto, desc, fecha: new Date().toLocaleString() });
+    localStorage.setItem("jarvis-movimientos", JSON.stringify(movimientos));
+    renderizarMovimientos();
+}
+function registrarMovimiento() {
+    const tipo = document.getElementById("mov-tipo").value;
+    const monto = parseFloat(document.getElementById("mov-monto").value) || 0;
+    const desc = document.getElementById("mov-desc").value.trim();
+    if (!monto) return alert("Escribe el monto");
+    
+    guardarMovimiento(tipo, monto, desc || "Sin descripción");
+    
+    document.getElementById("mov-monto").value = "";
+    document.getElementById("mov-desc").value = "";
+}
+function renderizarMovimientos() {
+    const lista = obtenerMovimientos();
+    const contenedor = document.getElementById("lista-movimientos");
+    const saldo = lista.reduce((total, m) => {
+        return m.tipo === "ingreso" ? total + m.monto : total - m.monto;
+    }, 0);
+    
+    document.getElementById("saldo-total").textContent = saldo.toLocaleString("es-DO");
+    contenedor.innerHTML = lista.length === 0
+        ? "<p style='opacity:0.6'>Sin movimientos registrados</p>"
+        : lista.map(m => `
+            <div class="item-lista">
+                <strong>${m.tipo === 'ingreso' ? '+' : '-'} RD$${m.monto}</strong> — ${m.desc || 'Sin descripción'}<br>
+                <small>${m.fecha}</small>
+            </div>
+        `).join("");
+}
+
+// 📨 ENVIAR MENSAJE A GEMINI
+async function obtenerRespuestaGemini(mensaje) {
+    const url = `${GEMINI_URL_BASE}?key=${GEMINI_API_KEY}`;
+    
+    try {
+        const respuesta = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: mensaje }] }]
+            })
+        });
+
+        if (!respuesta.ok) throw new Error(`Error de conexión: ${respuesta.status}`);
+        
+        const datos = await respuesta.json();
+        if (datos.candidates && datos.candidates[0]) {
+            return datos.candidates[0].content.parts[0].text;
+        }
+        return "No recibí respuesta. Intenta de nuevo.";
+    } catch (error) {
+        console.error("Error:", error);
+        return `❌ ${error.message}. Revisa tu clave API.`;
+    }
+}
+
+// 💬 AGREGAR MENSAJE AL CHAT
+function agregarMensaje(texto, tipo) {
+    const area = document.getElementById("area-chat");
+    const div = document.createElement("div");
+    div.className = `mensaje ${tipo}`;
+    div.innerHTML = `<p>${texto}</p>`;
+    area.appendChild(div);
+    area.scrollTop = area.scrollHeight;
+    return div;
+}
+
+// 🔊 HABLAR EN VOZ
+function hablar(texto) {
+    if ('speechSynthesis' in window) {
+        speechSynthesis.cancel();
+        const voz = new SpeechSynthesisUtterance(texto);
+        voz.lang = "es-DO";
+        voz.rate = 1.0;
+        voz.volume = 1.0;
+        speechSynthesis.speak(voz);
+    }
+}
+
+// 🎤 ESCUCHAR CON MICRÓFONO
+let reconocimientoActivo = false;
+function activarMicrofono() {
+    const btn = document.getElementById("btn-hablar");
+    
+    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+        alert("⚠️ Tu navegador no soporta el micrófono. Usa Google Chrome.");
+        return;
+    }
+    
+    if (reconocimientoActivo) {
+        reconocimiento
