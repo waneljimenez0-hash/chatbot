@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#070b16">
+  <meta name="description" content="JARVIS AI personal de OGEXEIS">
+  <title>JARVIS • OGEXEIS</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extra.css">
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><div class="brand-icon">J</div><div><strong>JARVIS</strong><small>ANDROID NEO • OGEXEIS</small></div></div>
+      <div class="status"><span class="pulse"></span><span id="statusText">INICIANDO</span></div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="orb-wrap"><div class="orb" id="orb"><div class="orb-core"></div><i></i><b></b></div></div>
+        <div class="hero-copy"><p class="eyebrow">SISTEMA PERSONAL</p><h1>A sus órdenes,<br><em>jefe.</em></h1><p id="subStatus">Preparando sistemas...</p></div>
+      </section>
+
+      <nav class="tabs">
+        <button class="tab active" data-view="chat">Asistente</button>
+        <button class="tab" data-view="inventory">Inventario</button>
+        <button class="tab" data-view="accounts">Contabilidad</button>
+        <button class="tab" data-view="memory">Memoria</button>
+      </nav>
+
+      <section class="panel view active" id="view-chat">
+        <div class="section-head">
+          <div><p class="eyebrow">INTELIGENCIA ARTIFICIAL</p><h2>Conversación</h2></div>
+          <div class="head-actions">
+            <button id="btnCall" class="call-btn" type="button">📞 Llamar</button>
+            <button id="clearChat" class="quiet" type="button">Limpiar</button>
+          </div>
+        </div>
+        <div id="messages" class="messages"></div>
+        <form id="chatForm" class="composer" autocomplete="off">
+          <input id="chatInput" placeholder="Escribe aquí o usa el micrófono...">
+          <button id="btnMic" class="mic" type="button" aria-label="Hablar">🎙</button>
+          <button id="sendBtn" class="send" type="submit" aria-label="Enviar">➤</button>
+        </form>
+        <div class="hint-row">
+          <p class="hint" id="voiceHint">Micrófono disponible en Chrome con permiso y HTTPS.</p>
+          <button id="btnVoiceToggle" class="voice-toggle" type="button">🔊 Voz activada</button>
+        </div>
+      </section>
+
+      <section class="panel view" id="view-inventory">
+        <div class="section-head"><div><p class="eyebrow">CONTROL DE PRODUCTOS</p><h2>Inventario</h2></div><span class="counter" id="productCount">0 productos</span></div>
+        <div class="stats"><div class="stat"><small>Valor del inventario</small><strong id="stockValue">RD$0.00</strong></div></div>
+        <form id="productForm" class="form-grid">
+          <input id="productName" placeholder="Nombre del producto" required>
+          <input id="productQty" type="number" min="0" step="1" placeholder="Cantidad" required>
+          <input id="productCost" type="number" min="0" step="0.01" placeholder="Costo (RD$)" required>
+          <input id="productPrice" type="number" min="0" step="0.01" placeholder="Precio de venta (RD$)" required>
+          <button class="primary" type="submit">Agregar producto</button>
+        </form>
+        <div id="productList" class="data-list"></div>
+      </section>
+
+      <section class="panel view" id="view-accounts">
+        <div class="section-head"><div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><h2>Contabilidad</h2></div></div>
+        <div class="stats">
+          <div class="stat"><small>Ingresos</small><strong id="incomeTotal">RD$0.00</strong></div>
+          <div class="stat"><small>Gastos</small><strong id="expenseTotal">RD$0.00</strong></div>
+          <div class="stat"><small>Balance</small><strong id="balanceTotal">RD$0.00</strong></div>
+        </div>
+        <form id="movementForm" class="form-grid">
+          <select id="movementType"><option value="ingreso">Ingreso / venta</option><option value="gasto">Gasto</option></select>
+          <input id="movementDesc" placeholder="Descripción" required>
+          <input id="movementAmount" type="number" min="0.01" step="0.01" placeholder="Monto (RD$)" required>
+          <button class="primary" type="submit">Registrar movimiento</button>
+        </form>
+        <div id="movementList" class="data-list"></div>
+      </section>
+
+      <section class="panel view" id="view-memory">
+        <div class="section-head"><div><p class="eyebrow">APRENDIZAJE PERSONAL</p><h2>Memoria de JARVIS</h2></div></div>
+        <p class="muted">Guarda datos que quieras que JARVIS tenga presentes. También puedes escribirle en el chat: "recuerda que...".</p>
+        <form id="memoryForm" class="form-grid">
+          <input id="memoryInput" placeholder="Ej.: Mi negocio se llama..." required>
+          <button class="primary" type="submit">Guardar en memoria</button>
+        </form>
+        <div id="memoryList" class="data-list"></div>
+      </section>
+    </main>
+    <footer>JARVIS NEO V1.0 <span>•</span> PRIVADO PARA OGEXEIS</footer>
+  </div>
+
+  <!-- Pantalla de llamada -->
+  <div id="callScreen" class="call-screen" aria-hidden="true">
+    <h2 id="callState">JARVIS listo</h2>
+    <p id="callText">Toca el micrófono para hablar.</p>
+    <div class="call-actions">
+      <button id="btnCallMic" class="call-mic" type="button" aria-label="Hablar">🎙</button>
+      <button id="btnCloseCall" class="call-end" type="button" aria-label="Colgar">✕</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/robot-face.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
