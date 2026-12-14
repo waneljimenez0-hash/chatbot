@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="claude:search" content="Pantalla de asistente de voz llamado Jarvis para una tienda. Una esfera luminosa tipo orb pulsa y cambia según escuche, piense o hable, con un botón de micrófono para iniciar y colgar la llamada. Parecido a la interfaz de voz de un asistente futurista.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070a1c;--ink:#e8ecff;--dim:#8d97c4;--c1:#38e1ff;--c2:#7a5cff;--c3:#ff5c8a;--end:#ff4d6d;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#070a1c;--ink:#e8ecff}}
+:root[data-theme="dark"]{--bg:#070a1c;--ink:#e8ecff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 80% at 50% 38%,#121846 0%,var(--bg) 62%);color:var(--ink);font-family:'Sora',system-ui,-apple-system,'Segoe UI',sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+header{margin-top:28px;text-align:center}
+h1{font-weight:300;font-size:22px;letter-spacing:.32em;margin:0;text-indent:.32em}
+#estado{margin-top:8px;font-size:14px;color:var(--dim);min-height:20px}
+main{flex:1;width:100%;display:flex;align-items:center;justify-content:center}
+.orb{position:relative;width:min(62vw,280px);aspect-ratio:1;border-radius:50%;
+background:radial-gradient(circle at 32% 28%,#d9f8ff 0%,var(--c1) 22%,var(--c2) 60%,#1a1457 100%);
+box-shadow:0 0 70px 10px rgba(56,225,255,.35),0 0 160px 40px rgba(122,92,255,.28),inset -18px -22px 50px rgba(10,6,50,.65);
+animation:flota 6s ease-in-out infinite;transition:filter .6s}
+.orb::before,.orb::after{content:"";position:absolute;inset:-14%;border-radius:50%;border:1.5px solid rgba(56,225,255,.45);opacity:0}
+.orb::after{inset:-26%;border-color:rgba(122,92,255,.4)}
+.orb.escucha{animation:late 1.3s ease-in-out infinite}
+.orb.escucha::before,.orb.escucha::after{animation:onda 1.8s ease-out infinite}
+.orb.escucha::after{animation-delay:.9s}
+.orb.piensa{animation:gira 1.6s linear infinite;filter:hue-rotate(60deg) saturate(1.2)}
+.orb.habla{animation:habla .42s ease-in-out infinite alternate;filter:hue-rotate(-40deg) saturate(1.25)}
+@keyframes flota{50%{transform:translateY(-10px) scale(1.02)}}
+@keyframes late{50%{transform:scale(1.07)}}
+@keyframes onda{0%{transform:scale(.85);opacity:.8}100%{transform:scale(1.25);opacity:0}}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes habla{from{transform:scale(.97)}to{transform:scale(1.09)}}
+footer{margin-bottom:34px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#llamar{width:74px;height:74px;border-radius:50%;border:0;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));display:grid;place-items:center;box-shadow:0 8px 30px rgba(56,225,255,.4);transition:transform .2s,background .3s}
+#llamar:active{transform:scale(.93)}
+#llamar:focus-visible{outline:3px solid #fff;outline-offset:4px}
+#llamar.activo{background:var(--end);box-shadow:0 8px 30px rgba(255,77,109,.45)}
+#llamar svg{width:32px;height:32px}
+#ayuda{font-size:13px;color:var(--dim)}
+#texto{max-width:80vw;text-align:center;font-size:15px;line-height:1.5;min-height:46px;padding:0 16px}
+@media (prefers-reduced-motion:reduce){.orb,.orb::before,.orb::after{animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>JARVIS</h1><div id="estado">Listo para tus órdenes</div></header>
+<main><div class="orb" id="orb"></div></main>
+<footer>
+<div id="texto" aria-live="polite"></div>
+<button id="llamar" aria-label="Iniciar llamada">
+<svg id="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+</button>
+<div id="ayuda">Toca para hablar con Jarvis</div>
+</footer>
+<script>
+// ===== CONECTA AQUÍ TU JARVIS =====
+// Reemplaza el cuerpo de esta función por tu llamada a Gemini (con tu SYSTEM_PROMPT del modo orden).
+// Debe devolver el texto de respuesta.
+async function askJarvis(texto){
+  await new Promise(r=>setTimeout(r,900));
+  return "Entendido, jefe. Dijiste: "+texto;
+}
+// ==================================
+
+const orb=document.getElementById('orb'),estado=document.getElementById('estado'),
+btn=document.getElementById('llamar'),ico=document.getElementById('ico'),
+ayuda=document.getElementById('ayuda'),txt=document.getElementById('texto');
+const MIC='<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
+const COLGAR='<path d="M3 14c5-4 13-4 18 0l-2.2 2.6-3.3-1.6v-2.6a9 9 0 0 0-3 0v2.6l-3.3 1.6z"/>';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let enLlamada=false,rec=null;
+
+function set(clase,msg){orb.className='orb '+clase;estado.textContent=msg}
+
+function hablar(t){
+  return new Promise(res=>{
+    if(!('speechSynthesis' in window)){res();return}
+    const u=new SpeechSynthesisUtterance(t);u.lang='es-DO';
+    const v=speechSynthesis.getVoices().find(x=>x.lang.startsWith('es'));if(v)u.voice=v;
+    u.onend=res;u.onerror=res;speechSynthesis.speak(u);
+  });
+}
+
+function escuchar(){
+  if(!enLlamada)return;
+  set('escucha','Te escucho…');
+  rec=new SR();rec.lang='es-DO';rec.interimResults=false;
+  rec.onresult=async e=>{
+    const dicho=e.results[0][0].transcript;txt.textContent='Tú: '+dicho;
+    set('piensa','Pensando…');
+    let r;try{r=await askJarvis(dicho)}catch(_){r='Hubo un error, jefe. Intenta otra vez.'}
+    if(!enLlamada)return;
+    txt.textContent=r;set('habla','Hablando…');
+    await hablar(r);escuchar();
+  };
+  rec.onerror=()=>{if(enLlamada)setTimeout(escuchar,600)};
+  rec.onend=()=>{};
+  try{rec.start()}catch(_){}
+}
+
+btn.addEventListener('click',()=>{
+  if(!SR){estado.textContent='Este navegador no permite voz. Prueba en Chrome.';return}
+  enLlamada=!enLlamada;
+  btn.classList.toggle('activo',enLlamada);
+  ico.innerHTML=enLlamada?COLGAR:MIC;
+  btn.setAttribute('aria-label',enLlamada?'Terminar llamada':'Iniciar llamada');
+  ayuda.textContent=enLlamada?'Toca para colgar':'Toca para hablar con Jarvis';
+  if(enLlamada){txt.textContent='';escuchar()}
+  else{try{rec&&rec.abort()}catch(_){}speechSynthesis.cancel();set('','Listo para tus órdenes');txt.textContent=''}
+});
+</script>
+</body>
+</html>
