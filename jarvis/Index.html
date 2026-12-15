@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b16">
+<title>JARVIS OGEXEIS</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">J</div>
+      <div><strong>JARVIS</strong><small>OGEXEIS · NEO V1.0</small></div>
+    </div>
+    <div class="status"><span class="pulse"></span><span id="statusText">INICIANDO</span></div>
+  </header>
+
+  <section class="hero">
+    <div class="orb-wrap">
+      <div class="orb"><i></i><b></b><div class="orb-core"></div></div>
+    </div>
+    <div class="hero-copy">
+      <p class="eyebrow">ASISTENTE PERSONAL</p>
+      <h1>Hola, <em>jefe</em></h1>
+      <p id="subStatus">Conectando con la nube…</p>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="chat" type="button">Chat</button>
+    <button class="tab" data-tab="productos" type="button">Productos</button>
+    <button class="tab" data-tab="contabilidad" type="button">Contabilidad</button>
+    <button class="tab" data-tab="memoria" type="button">Memoria</button>
+  </nav>
+
+  <!-- CHAT -->
+  <section class="panel active" id="panel-chat">
+    <div class="section-head">
+      <h2>Chat</h2>
+      <button class="quiet" id="clearChat" type="button">Borrar chat</button>
+    </div>
+    <div class="messages" id="chatMessages"></div>
+    <div class="composer">
+      <button class="mic" id="micBtn" type="button" aria-label="Micrófono">🎤</button>
+      <textarea id="messageInput" rows="1" placeholder="Escríbele a Jarvis…"></textarea>
+      <button class="send" id="sendBtn" type="button" aria-label="Enviar">➤</button>
+    </div>
+    <p class="hint" id="voiceHint">Micrófono listo.</p>
+  </section>
+
+  <!-- PRODUCTOS -->
+  <section class="panel" id="panel-productos">
+    <div class="section-head">
+      <h2>Productos</h2>
+      <span class="counter" id="productCount">0 productos</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><small>VALOR EN STOCK</small><strong id="stockValue">RD$0.00</strong></div>
+      <div class="stat"><small>UNIDADES</small><strong id="stockUnits">0</strong></div>
+    </div>
+    <form class="form-grid" id="productForm">
+      <input id="productName" placeholder="Nombre del producto" style="grid-column:1/-1" required>
+      <input id="productQty" type="number" min="0" step="1" placeholder="Cantidad" required>
+      <input id="productCost" type="number" min="0" step="0.01" placeholder="Costo RD$" required>
+      <button class="primary" type="submit">Guardar producto</button>
+    </form>
+    <div class="data-list" id="productList"></div>
+  </section>
+
+  <!-- CONTABILIDAD -->
+  <section class="panel" id="panel-contabilidad">
+    <div class="section-head"><h2>Contabilidad</h2></div>
+    <div class="stats">
+      <div class="stat"><small>INGRESOS</small><strong id="incomeTotal">RD$0.00</strong></div>
+      <div class="stat"><small>GASTOS</small><strong id="expenseTotal">RD$0.00</strong></div>
+      <div class="stat"><small>BALANCE</small><strong id="balanceTotal">RD$0.00</strong></div>
+    </div>
+    <form class="form-grid" id="movementForm">
+      <select id="movementType">
+        <option value="ingreso">Ingreso</option>
+        <option value="gasto">Gasto</option>
+      </select>
+      <input id="movementAmount" type="number" min="0" step="0.01" placeholder="Monto RD$" required>
+      <input id="movementDesc" placeholder="Descripción" style="grid-column:1/-1" required>
+      <button class="primary" type="submit">Registrar movimiento</button>
+    </form>
+    <div class="data-list" id="movementList"></div>
+  </section>
+
+  <!-- MEMORIA -->
+  <section class="panel" id="panel-memoria">
+    <div class="section-head">
+      <h2>Memoria</h2>
+      <button class="quiet" id="logoutBtn" type="button">Cambiar clave</button>
+    </div>
+    <p class="hint">Todo lo que guardes aquí Jarvis lo recuerda. También puedes decirle en el chat: "recuerda que…".</p>
+    <form class="form-grid" id="memoryForm">
+      <input id="memoryInput" placeholder="Escribe algo que Jarvis debe recordar" style="grid-column:1/-1">
+      <button class="primary" type="submit">Guardar recuerdo</button>
+    </form>
+    <div class="data-list" id="memoryList"></div>
+  </section>
+
+  <footer>JARVIS <span>OGEXEIS</span> · <span id="ver"></span></footer>
+</div>
+
+<!-- Pantalla de la clave de Gemini -->
+<div id="login" hidden>
+  <form id="loginForm">
+    <h2>Bienvenido, jefe</h2>
+    <p>Pega tu clave de Gemini. Se guarda solo en este teléfono.</p>
+    <input id="loginKey" type="password" placeholder="Clave de Gemini" autocomplete="off">
+    <p id="loginErr"></p>
+    <button class="primary" type="submit">Entrar</button>
+  </form>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
