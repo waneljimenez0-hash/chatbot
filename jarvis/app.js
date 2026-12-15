@@ -295,3 +295,28 @@ $("loginForm").addEventListener("submit", e => {
   $("loginKey").value = ""; $("login").hidden = true; refreshStatus(); toast("¡Bienvenido, jefe!");
 });
 $("logout
+Btn").addEventListener("click", () => {
+  try { localStorage.removeItem("jarvis-gemini-key"); } catch {}
+  refreshStatus();
+  showLogin();
+});
+
+/* Controles de interfaz */
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("sendBtn").addEventListener("click", () => sendMessage($("messageInput").value));
+$("messageInput").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) {
+    e.preventDefault();
+    sendMessage(e.target.value);
+  }
+});
+$("clearChat").addEventListener("click", async () => {
+  if (!confirm("¿Borrar todo el historial del chat?")) return;
+  history = []; write("jarvis-history", history); restoreChat();
+  toast("Historial borrado.");
+});
+
+/* Inicio del sistema */
+restoreChat(); renderProducts(); renderMovements(); renderMemories(); refreshStatus(); setupVoice(); initSupabase();
+if (!getKey()) showLogin();
+setVer("Versión 8 · Supabase ✔");
