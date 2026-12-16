@@ -1,0 +1,175 @@
+import hashlib, html, os, re, time
+import streamlit as st
+from supabase import create_client
+from google import genai
+from google.genai import types
+
+st.set_page_config(page_title="JARVIS NEO", page_icon="🔵")
+
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap');
+.stApp{background:radial-gradient(circle at 50% 0,#10213f,#060b16 55%);color:#e8f1ff}
+header[data-testid="stHeader"]{background:transparent}
+.stApp p,.stApp label,.stApp [data-testid="stMetricValue"]{color:#e8f1ff}
+.stApp button{background:#17314a;border:1px solid #2a617d}
+h1,h2,h3,.titulo{font-family:Rajdhani,sans-serif!important;color:#e8f1ff}
+.hero{display:flex;gap:22px;align-items:center;margin-bottom:18px}
+.orbe{width:96px;height:96px;flex:none;border:2px solid #2fc9e0;border-radius:50%;display:grid;place-items:center;position:relative}
+.orbe:before{content:"";width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#bff8ff,#1677d8);box-shadow:0 0 28px #41e8f5}
+.orbe:after{content:"";position:absolute;inset:-2px;border-radius:50%;border-top:4px solid #fff;animation:giro 4s linear infinite}
+@keyframes giro{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orbe:after{animation:none}}
+.titulo{font-size:36px;font-weight:700;line-height:1.05}.titulo b{color:#41e8f5;display:block}
+.stTabs [data-baseweb="tab-list"]{gap:6px;padding:10px;border:1px solid #23365a;border-radius:20px}
+.stTabs [data-baseweb="tab"]{background:#17314a;border:1px solid #2a617d;border-radius:12px;padding:0 10px}
+.stTabs [data-baseweb="tab"] p{color:#41e8f5;font-weight:700}
+.stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"]{display:none}
+.stTabs [aria-selected="true"]{border-color:#41e8f5}
+.msg{background:#14233c;border:1px solid #2b4468;border-radius:18px;padding:14px 18px;margin:8px 30px 8px 0}
+.msg.yo{margin:8px 0 8px 30px;background:#123246}
+.msg small{display:block;color:#41e8f5;font-weight:700}
+.pie{text-align:center;color:#6d7f9e;margin-top:24px;font-family:Rajdhani}
+</style>""", unsafe_allow_html=True)
+
+st.markdown('<div class="hero"><div class="orbe"></div>'
+            '<div class="titulo">A sus órdenes,<b>jefe.</b></div></div>', unsafe_allow_html=True)
+
+CLAVE = os.environ.get("APP_PASSWORD", "").strip()
+if not CLAVE:
+    st.error("Falta APP_PASSWORD en Secrets.")
+    st.stop()
+if not st.session_state.get("ok"):
+    intento = st.text_input("Clave de acceso", type="password").strip()
+    if intento == CLAVE:
+        st.session_state.ok = True
+        st.rerun()
+    elif intento:
+        st.error("Clave incorrecta.")
+    st.stop()
+
+UID = os.environ.get("SUPABASE_USER_ID", "").strip()
+try:
+    db = create_client("https://uxarjcibojkgskaixwde.supabase.co",
+                       os.environ.get("SUPABASE_SECRET_KEY", "").strip())
+    notas = (db.table("memorias").select("id,contenido").eq("user_id", UID)
+             .eq("rol", "nota").order("id").execute().data)
+    chat = (db.table("memorias").select("rol,contenido").eq("user_id", UID)
+            .in_("rol", ["usuario", "jarvis"]).order("id", desc=True).limit(40).execute().data)[::-1]
+    productos = db.table("productos").select("*").order("nombre").execute().data
+    movs = db.table("movimientos").select("*").order("id", desc=True).limit(500).execute().data
+except Exception as e:
+    st.error(f"Supabase no conectó: {str(e)[:200]}")
+    st.stop()
+
+def limpio(texto):
+    return html.escape(str(texto)).replace("$", "&#36;").replace("\n", "<br>")
+
+def guardar(rol, texto):
+    db.table("memorias").insert({"user_id": UID, "rol": rol, "contenido": texto}).execute()
+
+def borrar(tabla, fila_id):
+    db.table(tabla).delete().eq("id", fila_id).execute()
+    st.rerun()
+
+def gemini(partes, sistema):
+    cliente = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", "").strip())
+    for modelo in ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]:
+        try:
+            r = cliente.models.generate_content(
+                model=modelo, contents=partes,
+                config=types.GenerateContentConfig(system_instruction=sistema))
+            return (r.text or "").strip()
+        except Exception as e:
+            if not any(x in str(e) for x in ("404", "429", "503")):
+                raise
+            time.sleep(1)
+    raise RuntimeError("Gemini está saturado o sin cuota. Pruebe en unos minutos.")
+
+def responder(texto):
+    orden = re.match(r"^\s*(recuerda|guarda|anota)\b\s*(que\s+)?(.+)", texto, re.I | re.S)
+    if orden:
+        guardar("nota", orden.group(3))
+        respuesta = "Anotado, jefe."
+    else:
+        sistema = ("Eres JARVIS, asistente de la tienda OGEXEIS en República Dominicana. "
+                   "Español dominicano, máximo 2 líneas, llama al usuario 'jefe', moneda RD$. "
+                   "No inventes datos. Desde el chat no puedes cambiar inventario ni contabilidad.\n"
+                   f"Notas: {[n['contenido'] for n in notas]}\n"
+                   f"Inventario: {productos}\nÚltimos movimientos: {movs[:30]}")
+        historial = "\n".join(f"{m['rol']}: {m['contenido']}" for m in chat[-20:])
+        respuesta = gemini(f"{historial}\nusuario: {texto}\njarvis:", sistema)
+    guardar("usuario", texto)
+    guardar("jarvis", respuesta or "No pude responder, jefe.")
+
+t1, t2, t3, t4 = st.tabs(["Asistente", "Inventario", "Contabilidad", "Memoria"])
+
+with t1:
+    st.subheader("Conversación")
+    caja = st.container(height=380, border=True)
+    for m in chat or [{"rol": "jarvis", "contenido": "Sistema preparado. ¿En qué puedo ayudarte?"}]:
+        yo = m["rol"] == "usuario"
+        caja.markdown(f'<div class="msg {"yo" if yo else ""}"><small>{"TÚ" if yo else "JARVIS"}</small>'
+                      f'{limpio(m["contenido"])}</div>', unsafe_allow_html=True)
+    texto = st.chat_input("Escribe aquí")
+    audio = st.audio_input("Micrófono")
+    try:
+        if audio:
+            huella = hashlib.md5(audio.getvalue()).hexdigest()
+            if huella != st.session_state.get("huella"):
+                texto = gemini([types.Part.from_bytes(data=audio.getvalue(), mime_type="audio/wav"),
+                                "Transcribe el audio."], "Devuelve solo la transcripción.")
+                st.session_state.huella = huella
+        if texto:
+            with st.spinner("JARVIS está pensando…"):
+                responder(texto)
+            st.rerun()
+    except Exception as e:
+        st.error(str(e)[:200])
+    if st.button("Limpiar conversación"):
+        db.table("memorias").delete().eq("user_id", UID).in_("rol", ["usuario", "jarvis"]).execute()
+        st.rerun()
+
+with t2:
+    st.subheader("Inventario")
+    with st.form("prod", clear_on_submit=True):
+        nombre = st.text_input("Producto")
+        cantidad = st.number_input("Cantidad", min_value=0, step=1)
+        precio = st.number_input("Precio RD$", min_value=0.0)
+        if st.form_submit_button("Agregar producto") and nombre.strip():
+            db.table("productos").insert({"nombre": nombre, "cantidad": cantidad, "precio": precio}).execute()
+            st.rerun()
+    for p in productos:
+        a, b = st.columns([4, 1])
+        a.write(f"**{p['nombre']}** · {p['cantidad']} und · RD\\${float(p['precio']):,.2f}")
+        if b.button("🗑", key=f"p{p['id']}"):
+            borrar("productos", p["id"])
+
+with t3:
+    st.subheader("Contabilidad")
+    total = lambda t: sum(float(m["monto"]) for m in movs if m["tipo"] == t)
+    a, b = st.columns(2)
+    a.metric("Ventas", f"RD${total('Venta'):,.0f}")
+    b.metric("Gastos", f"RD${total('Gasto'):,.0f}")
+    with st.form("mov", clear_on_submit=True):
+        tipo = st.radio("Tipo", ["Venta", "Gasto"], horizontal=True)
+        detalle = st.text_input("Detalle")
+        monto = st.number_input("Monto RD$", min_value=0.0)
+        if st.form_submit_button("Guardar movimiento") and detalle.strip() and monto > 0:
+            db.table("movimientos").insert({"tipo": tipo, "detalle": detalle, "monto": monto}).execute()
+            st.rerun()
+    for m in movs[:30]:
+        a, b = st.columns([4, 1])
+        a.write(f"{m['tipo']}: {m['detalle']} · RD\\${float(m['monto']):,.2f}")
+        if b.button("🗑", key=f"m{m['id']}"):
+            borrar("movimientos", m["id"])
+
+with t4:
+    st.subheader("Memoria")
+    st.caption("Escribe en el chat: recuerda que…")
+    for n in notas:
+        a, b = st.columns([4, 1])
+        a.write(n["contenido"])
+        if b.button("🗑", key=f"n{n['id']}"):
+            borrar("memorias", n["id"])
+
+st.markdown('<div class="pie">JARVIS NEO V1.0 · PRIVADO PARA OGEXEIS</div>', unsafe_allow_html=True)
