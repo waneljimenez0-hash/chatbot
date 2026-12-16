@@ -7,7 +7,7 @@ st.write("Este asistente usa Gemini de Google para responderte. ¡Totalmente gra
 gemini_api_key = st.text_input("Gemini API Key", type="password")
 
 if not gemini_api_key:
-    st.info("Por favor, ingresa tu clave de Gemini para continuar.", icon="🗝️")
+    st.info(" icon="🗝️")
 else:
     genai.configure(api_key=gemini_api_key)
     model = genai.GenerativeModel("gemini-3.8-flash")
