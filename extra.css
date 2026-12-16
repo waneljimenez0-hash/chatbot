@@ -1,0 +1,40 @@
+/* JARVIS · estilos extra (se carga después de style.css) */
+.head-actions{display:flex;gap:8px;align-items:center}
+.call-btn{background:linear-gradient(90deg,#1a9eb8,#2879c7);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:600}
+.composer input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:14px Inter,Arial,sans-serif;padding:8px}
+.composer button:disabled{opacity:.5}
+.hint-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.voice-toggle{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 10px;font-size:11px}
+.danger{background:transparent;border:1px solid #653849;color:#ff9cac;border-radius:7px;padding:6px 9px}
+.data-list:empty{display:none}
+.item>strong{white-space:nowrap}
+
+/* aviso */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#14243a;border:1px solid var(--cyan);color:var(--text);padding:10px 16px;border-radius:10px;font-size:12px;opacity:0;pointer-events:none;transition:.25s;z-index:80;max-width:90%;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* micrófono grabando */
+.mic.recording,.call-mic.recording{background:var(--cyan);color:#06202b;box-shadow:0 0 18px var(--cyan)}
+
+/* esfera según estado */
+.orb.escucha{border-color:var(--green);box-shadow:0 0 36px #56e6b055}
+.orb.piensa{animation:float 1s ease-in-out infinite}
+.orb.habla .orb-core{box-shadow:0 0 55px #42e8f5}
+
+/* pantalla de llamada */
+.call-screen{position:fixed;inset:0;background:rgba(5,9,18,.96);z-index:40;display:none;flex-direction:column;align-items:center;justify-content:flex-end;padding:24px 24px 56px;text-align:center}
+.call-screen.open{display:flex}
+.call-screen h2{font:600 28px Rajdhani,sans-serif;margin:0 0 6px;color:var(--cyan)}
+.call-screen p{color:var(--muted);font-size:13px;margin:0 0 22px}
+.call-actions{display:flex;gap:22px}
+.call-mic,.call-end{width:72px;height:72px;border-radius:50%;font-size:28px}
+.call-mic{border:1px solid var(--cyan);background:#14243a;color:var(--cyan)}
+.call-end{border:1px solid #ff7588;background:#3a1420;color:#ff7588}
+
+/* cara de robot: pequeña en la esquina, grande y centrada en la llamada */
+body #jv-face{bottom:18px;width:64px;height:64px;gap:7px;border-radius:20px}
+body #jv-face .jv-eyes{gap:11px}
+body #jv-face .jv-eye{width:11px;height:11px}
+body #jv-face .jv-mouth{width:22px;height:4px}
+body:has(#callScreen.open) #jv-face{left:50%;top:32%;right:auto;bottom:auto;transform:translate(-50%,-50%) scale(2.6)}
+body:has(#callScreen.open) #jv-face.speaking{transform:translate(-50%,-50%) scale(2.75)}
