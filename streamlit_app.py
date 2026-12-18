@@ -330,3 +330,4 @@ with t5:
             st.error(f"No se pudo leer: {str(e)[:250]}")
 
 st.markdown('<div class="pie">JARVIS NEO · PRIVADO</div>', unsafe_allow_html=True)
+from traducir_pdf import panel_traducir_pdf
