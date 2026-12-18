@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#04070f;--fg:#dbe8ff;--mut:#7d8aa8;--card:#0b1222;--line:#1b2a4a;--c:#34e0a1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{height:100%;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;grid-template-areas:"stage info" "chat chat";gap:10px;padding:12px;max-width:1100px;margin:0 auto}
+#stage{grid-area:stage;min-height:0;position:relative}
+canvas{width:100%;height:100%;display:block}
+#info{grid-area:info;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:8px}
+h1{margin:0;font-size:28px;letter-spacing:.3em;color:var(--c);text-shadow:0 0 18px var(--c);transition:color .4s}
+#status{font-size:18px;color:var(--c);transition:color .4s}
+#clock{color:var(--mut);font-size:14px;text-transform:capitalize}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px;cursor:pointer}
+button.on{border-color:var(--c);color:var(--c)}
+#chat{grid-area:chat;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:8px}
+#msgs{min-height:84px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+.m{padding:8px 12px;border-radius:12px;font-size:15px;line-height:1.35;max-width:88%;transition:opacity 1s}
+.m.u{align-self:flex-end;background:#12306b}
+.m.j{align-self:flex-start;background:#10241f;border:1px solid #1d4a3c}
+.m.gone{opacity:0}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;background:#060c19;color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:16px}
+@media(max-width:700px){main{grid-template-columns:1fr;grid-template-rows:42% auto 1fr;grid-template-areas:"stage" "info" "chat"}#info{padding:0;gap:8px}h1{font-size:22px}}
+</style>
+</head>
+<body>
+<main>
+ <section id="stage"><canvas id="cv"></canvas></section>
+ <section id="info">
+  <h1>JARVIS</h1>
+  <div id="status">Despertando...</div>
+  <div id="clock"></div>
+  <div class="row">
+   <button id="mute">🎙️ Silenciar</button>
+   <button id="vm">Voz: mujer</button>
+  </div>
+  <div id="hint" style="color:#7d8aa8;font-size:13px"></div>
+ </section>
+ <section id="chat">
+  <div id="msgs"></div>
+  <form id="f"><input id="in" placeholder="O escríbeme aquí..." autocomplete="off"><button>Enviar</button></form>
+ </section>
+</main>
+<script>
+/* ====== CAMBIA ESTAS 3 LINEAS ====== */
+const SUPABASE_URL='PEGA_AQUI_TU_URL';
+const SUPABASE_KEY='PEGA_AQUI_TU_CLAVE';
+const FUNCION='ai-chat';
+/* =================================== */
+
+const $=id=>document.getElementById(id);
+const COL={idle:[52,224,161],listen:[70,140,255],speak:[255,64,64],think:[255,190,60],mute:[120,130,150]};
+let state='idle',muted=false,voiceGender='f',busy=false,rec=null,greeted=false,cur=[...COL.idle];
+try{voiceGender=localStorage.getItem('j_vg')||'f'}catch(e){}
+$('vm').textContent='Voz: '+(voiceGender==='f'?'mujer':'hombre');
+
+/* ---------- Memoria (en este dispositivo) ---------- */
+function loadMem(){try{return JSON.parse(localStorage.getItem('j_mem')||'[]')}catch(e){return[]}}
+function saveMem(m){try{localStorage.setItem('j_mem',JSON.stringify(m.slice(-200)))}catch(e){}}
+function remember(r,t){const m=loadMem().filter(x=>Date.now()-x.ts<7*864e5);m.push({ts:Date.now(),r,t});saveMem(m)}
+function dayKey(ts){return new Date(ts).toDateString()}
+function memContext(){
+ const m=loadMem(),today=dayKey(Date.now()),yest=dayKey(Date.now()-864e5);
+ const fmt=l=>l.slice(-14).map(x=>(x.r==='u'?'El: ':'Jarvis: ')+x.t).join('\n')||'(nada)';
+ return 'HOY:\n'+fmt(m.filter(x=>dayKey(x.ts)===today))+'\n\nAYER:\n'+fmt(m.filter(x=>dayKey(x.ts)===yest));
+}
+function nowText(){return new Date().toLocaleString('es-DO',{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'})}
+function tick(){$('clock').textContent=nowText()}setInterval(tick,15000);tick();
+
+/* ---------- Estado visual ---------- */
+function setState(s){state=s;const t={idle:'En espera',listen:'Escuchando...',speak:'Hablando...',think:'Pensando...',mute:'Microfono silenciado'};$('status').textContent=t[s]}
+function tint(){const k=COL[state];for(let i=0;i<3;i++)cur[i]+=(k[i]-cur[i])*.08;document.documentElement.style.setProperty('--c','rgb('+cur.map(Math.round)+')')}
+
+/* ---------- Chat: maximo 2 mensajes ---------- */
+function show(role,text){
+ const box=$('msgs'),d=document.createElement('div');d.className='m '+role;d.textContent=text;box.appendChild(d);
+ while(box.children.length>2)box.removeChild(box.firstChild);
+ setTimeout(()=>{d.classList.add('gone');setTimeout(()=>d.remove(),1000)},25000);
+}
+
+/* ---------- Voz (salida) ---------- */
+let voices=[];function loadVoices(){voices=speechSynthesis.getVoices().filter(v=>/^es/i.test(v.lang))}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+const MALE=/jorge|diego|juan|carlos|pablo|miguel|raul|raúl|enrique|male|hombre|alvaro|álvaro|andres|andrés/i,FEM=/monica|mónica|paulina|sabina|helena|laura|female|mujer|lucia|lucía|elvira|dalia|camila|marisol|esperanza|paloma/i;
+function pickVoice(){
+ const want=voiceGender==='m'?MALE:FEM,pref=voices.filter(v=>/DO|US|MX|419/i.test(v.lang));
+ return pref.find(v=>want.test(v.name))||voices.find(v=>want.test(v.name))||pref[0]||voices[0]||null;
+}
+function speak(text){
+ return new Promise(res=>{
+  if(!('speechSynthesis' in window)){res(true);return}
+  stopRec();speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text),v=pickVoice();
+  if(v){u.voice=v;u.lang=v.lang}else u.lang='es-DO';
+  const named=v&&(voiceGender==='m'?MALE:FEM).test(v.name);
+  u.pitch=named?1:(voiceGender==='m'?.6:1.25);u.rate=1.03;
+  u.onstart=()=>setState('speak');
+  u.onend=()=>{setState(muted?'mute':'idle');res(true)};
+  u.onerror=e=>{setState(muted?'mute':'idle');res(e.error!=='not-allowed')};
+  speechSynthesis.speak(u);
+ });
+}
+
+/* ---------- Escucha ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function startRec(){
+ if(!SR||muted||busy||state==='speak')return;
+ if(rec)return;
+ try{
+  rec=new SR();rec.lang='es-DO';rec.continuous=false;rec.interimResults=false;
+  rec.onstart=()=>setState('listen');
+  rec.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.trim();if(t)ask(t)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){$('hint').textContent='Dale permiso al microfono o escribeme abajo.';muted=true;$('mute').classList.add('on');setState('mute')}};
+  rec.onend=()=>{rec=null;if(!muted&&!busy&&state!=='speak')setTimeout(startRec,350)};
+  rec.start();
+ }catch(e){rec=null}
+}
+function stopRec(){if(rec){const r=rec;rec=null;try{r.onend=null;r.abort()}catch(e){}}}
+
+/* ---------- Cerebro (tu funcion de Supabase) ---------- */
+async function pensar(prompt){
+ const res=await fetch(SUPABASE_URL+'/functions/v1/'+FUNCION,{
+  method:'POST',
+  headers:{'Content-Type':'application/json',apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY},
+  body:JSON.stringify({message:prompt,prompt:prompt,text:prompt})
+ });
+ if(!res.ok)throw new Error('HTTP '+res.status);
+ const data=await res.json();
+ if(typeof data==='string')return data;
+ return data.reply||data.response||data.text||data.answer||data.message||'';
+}
+async function ask(text){
+ if(busy)return;busy=true;stopRec();show('u',text);remember('u',text);setState('think');
+ let answer='Ay hermano, se me trabo la conexion. Intenta otra vez.';
+ try{
+  const prompt='Eres Jarvis, un dominicano de pura cepa, pana y hermano de el. Habla como se habla en Republica Dominicana: relajado, con sabor y humor, usando expresiones como "dimelo", "mi hermano", "tranquilo", "eso esta en candela", "ahorita", "tato", "vaina", "que lo que", "de lo mas", sin pasarte ni forzarlo, y sin groserias. Nunca hables como robot ni como espanol de Espana. Manten la conversacion fluida, como una llamada: responde corto, maximo 2 frases, sin listas, sin emojis ni simbolos, porque tu respuesta se lee en voz alta. Si no entendiste, pidele que te lo repita.\n'
+  +'Fecha y hora actual en su telefono: '+nowText()+'.\n'
+  +'Conversaciones guardadas (usa esto si pregunta que hablaron hoy o ayer; no inventes nada que no este aqui):\n'+memContext()+'\n\n'
+  +'Mensaje nuevo de el: '+text;
+  const r=await pensar(prompt);
+  if(r)answer=r.trim();
+ }catch(e){console.error(e)}
+ show('j',answer);remember('j',answer);
+ busy=false;await speak(answer);if(!muted)startRec();
+}
+
+/* ---------- Saludo automatico ---------- */
+async function greet(){
+ if(greeted)return;
+ const h=new Date().getHours(),s=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';
+ const d=new Date().toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'long'});
+ const hr=new Date().toLocaleTimeString('es-DO',{hour:'numeric',minute:'2-digit'});
+ const g='¡Qué lo qué, mi hermano! '+s+'. Hoy es '+d+' y son las '+hr+'. Dímelo, ¿en qué te ayudo?';
+ show('j',g);
+ const ok=await speak(g);
+ if(ok){greeted=true;$('hint').textContent='';if(!muted)startRec()}
+ else{$('hint').textContent='El navegador bloquea el sonido hasta que toques la pantalla. Toca cualquier parte.'}
+}
+function unlock(){if(!greeted){$('hint').textContent='';greet()}}
+addEventListener('pointerdown',unlock);addEventListener('keydown',unlock);
+
+/* ---------- Controles ---------- */
+$('mute').onclick=()=>{muted=!muted;$('mute').classList.toggle('on',muted);$('mute').textContent=muted?'🔇 Activar mic':'🎙️ Silenciar';
+ if(muted){stopRec();if(state!=='speak')setState('mute')}else{setState('idle');startRec()}};
+$('vm').onclick=()=>{voiceGender=voiceGender==='f'?'m':'f';try{localStorage.setItem('j_vg',voiceGender)}catch(e){}
+ $('vm').textContent='Voz: '+(voiceGender==='f'?'mujer':'hombre');speak(voiceGender==='f'?'Listo, ahora hablo con voz de mujer.':'Listo, ahora hablo con voz de hombre.')};
+$('f').onsubmit=e=>{e.preventDefault();const t=$('in').value.trim();if(t){$('in').value='';unlock();ask(t)}};
+
+/* ---------- Tierra, satelites y planetas ---------- */
+const cv=$('cv'),cx=cv.getContext('2d');let W,H,T=0;
+function fit(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=cv.width=r.width*d;H=cv.height=r.height*d}
+addEventListener('resize',fit);fit();
+const land=[];for(let c=0;c<14;c++){const la=(Math.random()-.5)*2.2,lo=Math.random()*6.28;for(let i=0;i<26;i++)land.push([la+(Math.random()-.5)*.5,lo+(Math.random()-.5)*.7])}
+const sats=[{a:1.35,t:.5,s:.011,p:0},{a:1.6,t:-.7,s:-.008,p:2},{a:1.85,t:1.1,s:.006,p:4},{a:1.5,t:.1,s:.014,p:1}];
+const plan=[{a:2.3,s:.003,p:1,r:.09,ring:true,k:[255,170,90]},{a:2.6,s:-.002,p:4,r:.06,k:[160,170,255]}];
+function amp(){return state==='speak'?.05+.03*Math.sin(T*.25)+.02*Math.sin(T*.61):state==='listen'?.025+.015*Math.sin(T*.12):.01*Math.sin(T*.05)}
+function draw(){
+ T++;tint();const c3=cur.map(Math.round),col=a=>'rgba('+c3+','+a+')';
+ cx.clearRect(0,0,W,H);const R=Math.min(W,H)*.2*(1+amp()),X=W/2,Y=H/2;
+ const gl=cx.createRadialGradient(X,Y,R*.6,X,Y,R*2.2);gl.addColorStop(0,col(.28));gl.addColorStop(1,col(0));cx.fillStyle=gl;cx.fillRect(0,0,W,H);
+ const orbit=(a,tilt)=>{cx.strokeStyle=col(.18);cx.lineWidth=1;cx.beginPath();cx.ellipse(X,Y,R*a,R*a*Math.abs(Math.sin(tilt)||.3),tilt*.5,0,6.28);cx.stroke()};
+ const pos=(a,ang,tilt)=>{const ex=R*a*Math.cos(ang),ey=R*a*Math.abs(Math.sin(tilt)||.3)*Math.sin(ang),c=Math.cos(tilt*.5),s=Math.sin(tilt*.5);return[X+ex*c-ey*s,Y+ex*s+ey*c,Math.sin(ang)]};
+ const back=[],front=[];
+ sats.forEach(o=>{orbit(o.a,o.t);const p=pos(o.a,o.p+=o.s,o.t);(p[2]<0?back:front).push(()=>{cx.fillStyle=col(.95);cx.fillRect(p[0]-R*.03,p[1]-R*.02,R*.06,R*.04);cx.fillStyle=col(.5);cx.fillRect(p[0]-R*.07,p[1]-R*.008,R*.14,R*.016)})});
+ plan.forEach(o=>{cx.strokeStyle=col(.1);cx.beginPath();cx.ellipse(X,Y,R*o.a,R*o.a*.35,-.3,0,6.28);cx.stroke();const p=pos(o.a,o.p+=o.s,-.6);(p[2]<0?back:front).push(()=>{const rr=R*o.r;cx.fillStyle='rgb('+o.k+')';cx.beginPath();cx.arc(p[0],p[1],rr,0,6.28);cx.fill();if(o.ring){cx.strokeStyle=col(.6);cx.beginPath();cx.ellipse(p[0],p[1],rr*1.8,rr*.5,-.4,0,6.28);cx.stroke()}})});
+ back.forEach(f=>f());
+ const sg=cx.createRadialGradient(X-R*.3,Y-R*.3,R*.1,X,Y,R);sg.addColorStop(0,col(.35));sg.addColorStop(1,'rgba(4,10,24,.95)');
+ cx.fillStyle=sg;cx.beginPath();cx.arc(X,Y,R,0,6.28);cx.fill();cx.strokeStyle=col(.8);cx.lineWidth=2;cx.stroke();
+ const rot=T*.006;cx.strokeStyle=col(.22);cx.lineWidth=1;
+ for(let i=0;i<6;i++){const a=rot+i*Math.PI/6;cx.beginPath();cx.ellipse(X,Y,R*Math.abs(Math.cos(a)),R,0,0,6.28);cx.stroke()}
+ for(let l=-2;l<=2;l++){const y=Y+R*l*.33,w=Math.sqrt(Math.max(0,R*R-(R*l*.33)**2));cx.beginPath();cx.ellipse(X,y,w,w*.12,0,0,6.28);cx.stroke()}
+ cx.fillStyle=col(.9);
+ land.forEach(([la,lo])=>{const a=lo+rot*3,x=Math.cos(la)*Math.sin(a),z=Math.cos(la)*Math.cos(a);if(z>0){cx.fillRect(X+x*R,Y-Math.sin(la)*R,2.2,2.2)}});
+ front.forEach(f=>f());
+ requestAnimationFrame(draw);
+}
+draw();
+
+/* ---------- Siempre escuchando ---------- */
+setInterval(()=>{if(greeted&&!muted&&!busy&&!rec&&state!=='speak'&&!speechSynthesis.speaking)startRec()},1500);
+
+/* ---------- Arranque ---------- */
+setTimeout(greet,700);
+</script>
+</body>
+</html>
