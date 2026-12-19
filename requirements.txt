@@ -1,6 +1,5 @@
 streamlit
 supabase
 google-genai
-requests
 pypdf
 fpdf2
