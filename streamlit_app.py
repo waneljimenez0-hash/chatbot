@@ -909,3 +909,5 @@ with t5:
                 st.success("Listo. Quedó como borrador en Shopify.")
             except Exception as e:
                 st.error(f"Error: {str(e)[:250]}")
+from diseno import arreglar_boton
+arreglar_boton()
