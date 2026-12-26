@@ -1,0 +1,7 @@
+streamlit>=1.52.0
+supabase
+google-genai
+pypdf
+fpdf
+requests
+pillow
