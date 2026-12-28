@@ -4,3 +4,5 @@ google-genai
 fpdf2
 pypdf
 edge-tts
+requests
+gTTS
