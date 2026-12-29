@@ -1,5 +1,5 @@
-streamlit
 supabase
 requests
 gTTS
-
+streamlit>=1.50
+edge-tts>=7.2
