@@ -3,3 +3,5 @@ requests
 gTTS
 streamlit>=1.52
 edge-tts>=7.2
+composio>=0.37
+
