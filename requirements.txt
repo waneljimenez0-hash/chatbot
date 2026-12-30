@@ -6,4 +6,4 @@ edge-tts>=7.2
 composio>=0.37
 imageio-ffmpeg>=0.6
 pillow>=10.1
-
+font-roboto
