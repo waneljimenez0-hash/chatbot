@@ -1879,6 +1879,11 @@ if prompt:
         except Exception as e:
             resp, ok_resp = f"No pude responder: {e}", False
     if ok_resp and (st.session_state.voz or nota_de_voz) and cmd not in ("acercar", "alejar", "izquierda", "derecha", "arriba", "abajo", "actualizar"):
+        # el texto se ve de una vez, mientras se genera la voz
+        st.session_state.historial += [{"role": "user", "text": prompt, "ok": True},
+                                       {"role": "model", "text": resp, "ok": True}]
+        hero("silencio")
+        del st.session_state.historial[-2:]
         t_voz = time.time()
         audio_nuevo = voz_bytes(resp)
         t_voz = time.time() - t_voz
