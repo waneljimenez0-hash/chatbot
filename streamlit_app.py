@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import bisect
+import calendar
 import hmac
 import io
 import json
@@ -460,7 +461,8 @@ if (CAM) {
   let el;
   if (CAM.tipo === "hls" || CAM.tipo === "video") {
     el = document.createElement("video");
-    el.muted = true; el.autoplay = true; el.playsInline = true; el.controls = true;
+    const propio = CAM.etiqueta === "VIDEO";  // tus videos suenan al darle play
+    el.muted = !propio; el.autoplay = !propio; el.playsInline = true; el.controls = true;
     if (CAM.tipo === "hls") {
       const sc = document.createElement("script");
       sc.src = "https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.11/hls.min.js";
@@ -1180,12 +1182,33 @@ HERRAMIENTA_VIDEO = {
 # ---------------------------------------------------------------------------
 # Crear videos desde cero
 # ---------------------------------------------------------------------------
+def foto_stock(descripcion):
+    r = requests.get("https://api.pexels.com/v1/search",
+                     headers={"Authorization": secret("PEXELS_API_KEY").strip()},
+                     params={"query": " ".join(descripcion.split()[:8]), "orientation": "portrait", "per_page": 1},
+                     timeout=30)
+    r.raise_for_status()
+    fotos = r.json().get("photos")
+    if not fotos:
+        raise RuntimeError("Sin fotos para esa escena")
+    return requests.get(fotos[0]["src"]["large2x"], timeout=60).content
+
+
 def imagen_ia(descripcion):
+    try:
+        return imagen_flux(descripcion)
+    except Exception:
+        if not secret("PEXELS_API_KEY"):
+            raise
+        return foto_stock(descripcion)
+
+
+def imagen_flux(descripcion):
     cuenta = (secret("CF_ACCOUNT_ID") or "").strip()
     r = requests.post(
         f"https://api.cloudflare.com/client/v4/accounts/{cuenta}/ai/run/@cf/black-forest-labs/flux-1-schnell",
         headers={"Authorization": f"Bearer {(secret('CF_API_TOKEN') or '').strip()}"},
-        json={"prompt": descripcion[:1800] + ", cinematic, photorealistic, subject centered, no text", "steps": 6},
+        json={"prompt": descripcion[:1800] + ", cinematic, photorealistic, subject centered, no text", "steps": 4},
         timeout=90,
     )
     if not r.ok:
@@ -1195,8 +1218,36 @@ def imagen_ia(descripcion):
     return base64.b64decode(r.json()["result"]["image"])
 
 
+def narrar(texto):
+    """Voz para videos: por pedazos y con voces de respaldo, para que nunca salga mudo."""
+    propia = {"s": "en-US-AndrewMultilingualNeural", "h": "es-DO-EmilioNeural"}.get(
+        st.session_state.genero, "es-DO-RamonaNeural")
+
+    async def decir(pedazo, voz):
+        audio = b""
+        async for t in edge_tts.Communicate(pedazo, voz, rate="-4%").stream():
+            if t["type"] == "audio":
+                audio += t["data"]
+        return audio
+
+    pedazos = textwrap.wrap(re.sub(r"[*_`#>]", "", texto), 500)
+    for voz in (propia, "es-DO-EmilioNeural", "es-MX-JorgeNeural"):
+        try:
+            partes = [asyncio.run(asyncio.wait_for(decir(x, voz), 90)) for x in pedazos]
+            if all(partes):
+                return b"".join(partes)
+        except Exception:
+            pass
+    try:
+        buf = io.BytesIO()
+        gTTS(texto, lang="es", tld="com.mx").write_to_fp(buf)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
 def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
-    escenas = [str(e).strip() for e in (escenas or []) if str(e).strip()][:24]
+    escenas = [str(e).strip() for e in (escenas or []) if str(e).strip()][:12]
     if not escenas or not narracion.strip():
         return "Faltan las escenas o la narración."
     if not (secret("CF_ACCOUNT_ID") and secret("CF_API_TOKEN")):
@@ -1214,7 +1265,7 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
     try:
         import font_roboto
         import imageio_ffmpeg
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw, ImageFont, ImageOps
 
         fallos = []
 
@@ -1230,7 +1281,8 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
             crudas = [c for c in hilos.map(pedir, escenas) if c]
         if not crudas:
             return f"No pude generar las imágenes: {fallos[0] if fallos else ''}"
-        imagenes = [Image.open(io.BytesIO(c)).convert("RGB").resize((1400, 1400)) for c in crudas]
+        imagenes = [Image.open(io.BytesIO(c)).convert("RGB") for c in crudas]
+        imagenes = [ImageOps.fit(im, (1400, 1400)) for im in imagenes]
 
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
         ancho, alto, fps = 720, 1280, 15
@@ -1238,7 +1290,9 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
         letra, sello = (ImageFont.truetype(font_roboto.RobotoBold, n) for n in (48, 40))
         with tempfile.TemporaryDirectory() as carpeta:
             audio, segundos = None, duracion
-            voz = voz_bytes(narracion)
+            voz = narrar(narracion)
+            if not voz:
+                return "No pude generar la voz, así que no hice un video mudo. Intenta en unos minutos."
             if voz:
                 audio = os.path.join(carpeta, "voz")
                 with open(audio, "wb") as f:
@@ -1312,13 +1366,54 @@ HERRAMIENTA_CREAR = {
     "parameters": {"type": "OBJECT", "properties": {
         "escenas": {"type": "ARRAY", "items": {"type": "STRING"},
                     "description": "Descripciones de imágenes EN INGLÉS, en orden con la narración, una por "
-                                   "cada 6 segundos (60 s = 10), detalladas y sin texto dentro"},
+                                   "cada 8 segundos (60 s = 8), máximo 12, detalladas y sin texto dentro"},
         "narracion": {"type": "STRING", "description": "Guion completo en español: gancho, desarrollo y "
                       "cierre. Unas 2.4 palabras por segundo (60 s = 145, 120 s = 290)."},
         "duracion": {"type": "NUMBER", "description": "Segundos. 60 si no pide otra cosa, máximo 150"},
         "marca": {"type": "STRING"},
     }, "required": ["escenas", "narracion"]},
 }
+
+
+# ---------------------------------------------------------------------------
+# Formato viral: se investiga una vez, se guarda y se repite
+# ---------------------------------------------------------------------------
+def obtener_formato(renovar=False):
+    try:
+        res = (get_client().table("jarvis_conversaciones").select("text, created_at").eq("user_id", USER_ID)
+               .eq("role", "formato_video").order("id", desc=True).limit(1).execute())
+        if res.data and not renovar:
+            fecha = res.data[0].get("created_at", "")[:19]
+            if time.time() - calendar.timegm(time.strptime(fecha, "%Y-%m-%dT%H:%M:%S")) < 7 * 86400:
+                return res.data[0]["text"]
+    except Exception:
+        pass
+    pedido = ("Investiga qué videos cortos en español están siendo virales ahora en TikTok, Reels y Shorts. "
+              "Escribe un formato reutilizable en máximo 200 palabras: tipo de gancho en los primeros 3 "
+              "segundos, estructura por tramos, ritmo de las frases, cómo mantiene la curiosidad y cierre "
+              "con llamado a comentar o seguir. No copies guiones ni frases de otros creadores.")
+    modelo = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    for con_busqueda in (True, False):
+        cuerpo = {"contents": [{"role": "user", "parts": [{"text": pedido}]}]}
+        if con_busqueda:
+            cuerpo["tools"] = [{"google_search": {}}]
+        try:
+            r = pedir_gemini(modelo, headers={"x-goog-api-key": secret("GEMINI_API_KEY")},
+                             json=cuerpo, timeout=90)
+            r.raise_for_status()
+            texto = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"]).strip()
+        except Exception:
+            continue
+        if not con_busqueda:
+            return "(Sin búsqueda en internet) " + texto
+        try:
+            get_client().table("jarvis_conversaciones").insert(
+                {"user_id": USER_ID, "role": "formato_video", "text": texto}).execute()
+        except Exception:
+            pass
+        return texto
+    return ("Gancho directo que rompa una creencia; 3 ideas concretas que suben la tensión; "
+            "giro final y pregunta para comentar.")
 
 
 def preguntar_gemini(historial, memorias, adjuntos=()):
@@ -1364,6 +1459,12 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
         sistema += f"Resultado de la última acción confirmada: {st.session_state.ultimo_resultado} "
     herramientas = [{**HERRAMIENTAS[0], "functionDeclarations":
                      HERRAMIENTAS[0]["functionDeclarations"] + [HERRAMIENTA_VIDEO, HERRAMIENTA_CREAR]}]
+    pedido_video = historial[-1]["text"].lower()
+    renovar = bool(re.search(r"\b(actualiza|investiga|busca)\w*.*\b(formato|virales?)\b", pedido_video))
+    if renovar or re.search(r"v[ií]deo", pedido_video):
+        sistema += ("\nFORMATO VIRAL que usas SIEMPRE en sus videos (guion original, mismo esqueleto): "
+                    + obtener_formato(renovar) + "\nSi solo pide actualizar o ver el formato, explícaselo "
+                    "en pocas líneas y no crees video. ")
     if hay_apps():
         herramientas[0]["functionDeclarations"] += HERRAMIENTAS_APPS
         sistema += (
