@@ -1175,7 +1175,9 @@ def imagen_ia(descripcion):
         timeout=90,
     )
     if not r.ok:
-        raise RuntimeError(f"{r.status_code} {r.text[:200]}")
+        ayuda = {400: "revisa CF_ACCOUNT_ID", 404: "revisa CF_ACCOUNT_ID", 401: "revisa CF_API_TOKEN",
+                 403: "revisa CF_API_TOKEN", 429: "se acabó el cupo gratis de hoy"}.get(r.status_code, "")
+        raise RuntimeError(f"Cloudflare {r.status_code} {ayuda}: {r.text[:200]}")
     return base64.b64decode(r.json()["result"]["image"])
 
 
@@ -1185,6 +1187,9 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
         return "Faltan las escenas o la narración."
     if not (secret("CF_ACCOUNT_ID") and secret("CF_API_TOKEN")):
         return "Para las imágenes con IA faltan CF_ACCOUNT_ID y CF_API_TOKEN en los Secrets."
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", secret("CF_ACCOUNT_ID").strip()):
+        return ("CF_ACCOUNT_ID está mal: deben ser 32 letras y números (el ID de cuenta de Cloudflare), "
+                "no el token, ni el correo, ni una dirección.")
     duracion = max(15.0, min(float(duracion or 60), 150.0))
     palabras = len(narracion.split())
     if palabras < duracion * 1.8 and not st.session_state.pop("guion_corto", False):
