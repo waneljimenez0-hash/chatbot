@@ -220,9 +220,9 @@ body.escuchando{--c:var(--cian);--v:1.6}
     let intentos = 0;
     const t = setInterval(() => {
       const b = q('[data-testid="stChatInputSubmitButton"]');
-      if (++intentos > 2 && b && !b.disabled) { clearInterval(t); b.click(); ultimoEnvio = Date.now(); }
-      if (intentos > 30) clearInterval(t);
-    }, 300);
+      if (++intentos > 3 && b && !b.disabled) { clearInterval(t); b.click(); ultimoEnvio = Date.now(); }
+      if (intentos > 80) clearInterval(t);
+    }, 120);
   }
 
   function oir(e) {
@@ -242,7 +242,7 @@ body.escuchando{--c:var(--cian);--v:1.6}
     }
     frase.push(d);
     if (fuerte) { voz += ms; callado = 0; } else callado += ms;
-    if (callado > 750 || frase.length * ms > 20000) {
+    if (callado > 600 || frase.length * ms > 20000) {
       if (voz > 350) mandar(wav(frase, ctx.sampleRate));
       limpiar();
     }
@@ -283,7 +283,16 @@ body.escuchando{--c:var(--cian);--v:1.6}
     } catch (e) { jv.error = e.name; }
     abriendo = false;
   }
-  doc.addEventListener("click", () => { if (!jv.activo) abrir(); });
+  let primerToque = true;
+  doc.addEventListener("click", () => {
+    if (primerToque) {
+      primerToque = false;
+      doc.querySelectorAll("audio").forEach(a => {
+        if (!jv.mudo && a.paused && a.currentTime === 0) a.play().catch(() => {});
+      });
+    }
+    if (!jv.activo) abrir();
+  });
   abrir();
 })();
 </script>
@@ -628,6 +637,8 @@ def get_client():
 
 
 def cargar_memorias():
+    if "cache_memorias" in st.session_state:
+        return st.session_state.cache_memorias
     res = (
         get_client()
         .table(TABLA)
@@ -637,16 +648,19 @@ def cargar_memorias():
         .limit(1000)
         .execute()
     )
-    return (res.data or [])[::-1]
+    st.session_state.cache_memorias = (res.data or [])[::-1]
+    return st.session_state.cache_memorias
 
 
 def guardar_memoria(texto):
+    st.session_state.pop("cache_memorias", None)
     get_client().table(TABLA).insert(
         {"user_id": USER_ID, "content": texto}
     ).execute()
 
 
 def borrar_memoria(mem_id):
+    st.session_state.pop("cache_memorias", None)
     get_client().table(TABLA).delete().eq("id", mem_id).eq(
         "user_id", USER_ID
     ).execute()
@@ -1762,7 +1776,7 @@ with st.container(key="cabina"):
             abrir_conexiones = st.button("🔌 Conexiones", use_container_width=True)
     if abrir_conexiones:
         conexiones()
-    st.button("🔇 Silenciar" if st.session_state.get("voz", True) else "📞 Llamar",
+    st.button("🔇 Silenciar" if st.session_state.get("voz", True) else "🔊 Quitar silencio",
               key="bsil", on_click=silenciar)
 
 if "historial" not in st.session_state:
@@ -1813,7 +1827,7 @@ probar = st.session_state.pop("probar_voz", False)
 saludar = not st.session_state.get("saludado")
 st.session_state.saludado = True
 if (probar or saludar) and not prompt and st.session_state.get("voz", True):
-    audio_nuevo = voz_bytes("Aquí estoy, mi hermano. Habla con calma, que te escucho.")
+    audio_nuevo = voz_bytes("Aquí estoy, señor, dígame en qué puedo servirle.")
 
 if prompt:
     st.session_state.historial.append({"role": "user", "text": prompt})
@@ -1900,9 +1914,14 @@ if prompt:
         {"role": "model", "text": resp, "ok": ok_resp}
     )
     if cmd not in ("silencio", "habla", "acercar", "alejar", "izquierda", "derecha", "arriba", "abajo", "otra", "actualizar"):
-        guardar_mensaje("user", prompt)
-        if ok_resp:
-            guardar_mensaje("model", resp)
+        def anotar(pregunta=prompt, respuesta=resp if ok_resp else None):
+            guardar_mensaje("user", pregunta)
+            if respuesta:
+                guardar_mensaje("model", respuesta)
+
+        hilo = threading.Thread(target=anotar)
+        add_script_run_ctx(hilo, get_script_run_ctx())
+        hilo.start()
 
 hero("silencio", len(st.session_state.historial[-1]["text"] if st.session_state.historial else "Dime, mi hermano") / 13 * 1000 + 1500 if audio_nuevo else 0)
 
