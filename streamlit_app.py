@@ -1183,24 +1183,59 @@ HERRAMIENTA_VIDEO = {
 # Crear videos desde cero
 # ---------------------------------------------------------------------------
 def foto_stock(descripcion):
-    r = requests.get("https://api.pexels.com/v1/search",
-                     headers={"Authorization": secret("PEXELS_API_KEY").strip()},
-                     params={"query": " ".join(descripcion.split()[:8]), "orientation": "portrait", "per_page": 1},
-                     timeout=30)
-    r.raise_for_status()
-    fotos = r.json().get("photos")
-    if not fotos:
-        raise RuntimeError("Sin fotos para esa escena")
-    return requests.get(fotos[0]["src"]["large2x"], timeout=60).content
+    """Foto gratis de Pixabay que se parezca a la escena."""
+    palabras = [p for p in re.findall(r"[A-Za-z]{3,}", descripcion)
+                if p.lower() not in ("the", "and", "with", "over", "into", "from", "cinematic", "photo")]
+    for cuantas in (4, 2, 1):
+        r = requests.get("https://pixabay.com/api/",
+                         params={"key": secret("PIXABAY_API_KEY").strip(), "q": " ".join(palabras[:cuantas])[:100],
+                                 "image_type": "photo", "orientation": "vertical", "safesearch": "true",
+                                 "per_page": 3},
+                         timeout=30)
+        if not r.ok:
+            raise RuntimeError(f"Pixabay {r.status_code}")  # sin la URL, que lleva la clave
+        fotos = r.json().get("hits")
+        if fotos:
+            return requests.get(fotos[0]["largeImageURL"], timeout=60).content
+    raise RuntimeError("Sin fotos para esa escena")
+
+
+def fondo_local(descripcion):
+    """Arte abstracto dibujado aquí mismo: sin claves y sin límite."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+    azar = random.Random(descripcion)
+    a, b = [tuple(azar.randint(5, 90) for _ in range(3)) for _ in range(2)]
+    im = Image.composite(Image.new("RGB", (1024, 1024), a), Image.new("RGB", (1024, 1024), b),
+                         Image.linear_gradient("L").resize((1024, 1024)))
+    luz = Image.new("RGB", (1024, 1024))
+    d = ImageDraw.Draw(luz)
+    color = azar.choice([(24, 230, 255), (255, 70, 190), (60, 255, 150), (255, 190, 40)])
+    for _ in range(14):
+        x, y, r = azar.randint(0, 1024), azar.randint(0, 1024), azar.randint(20, 170)
+        d.ellipse([x - r, y - r, x + r, y + r], outline=color, width=azar.randint(3, 14))
+        d.line([x, y, azar.randint(0, 1024), azar.randint(0, 1024)], fill=color, width=3)
+    im = ImageChops.add(im, ImageChops.add(luz, luz.filter(ImageFilter.GaussianBlur(18))))
+    salida = io.BytesIO()
+    im.save(salida, "JPEG", quality=90)
+    return salida.getvalue()
 
 
 def imagen_ia(descripcion):
-    try:
-        return imagen_flux(descripcion)
-    except Exception:
-        if not secret("PEXELS_API_KEY"):
-            raise
-        return foto_stock(descripcion)
+    """Primero IA; si se acaba el cupo, foto gratis; y si no, fondo propio."""
+    for origen, crear in (("IA", imagen_flux), ("fotos", foto_stock), ("fondos", fondo_local)):
+        try:
+            if origen == "fotos" and not secret("PIXABAY_API_KEY"):
+                continue
+            imagen = crear(descripcion)
+            ORIGEN.append(origen)
+            return imagen
+        except Exception as e:
+            ultimo = e
+    raise ultimo
+
+
+ORIGEN = []
 
 
 def imagen_flux(descripcion):
@@ -1250,11 +1285,6 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
     escenas = [str(e).strip() for e in (escenas or []) if str(e).strip()][:12]
     if not escenas or not narracion.strip():
         return "Faltan las escenas o la narración."
-    if not (secret("CF_ACCOUNT_ID") and secret("CF_API_TOKEN")):
-        return "Para las imágenes con IA faltan CF_ACCOUNT_ID y CF_API_TOKEN en los Secrets."
-    if not re.fullmatch(r"[0-9a-fA-F]{32}", secret("CF_ACCOUNT_ID").strip()):
-        return ("CF_ACCOUNT_ID está mal: deben ser 32 letras y números (el ID de cuenta de Cloudflare), "
-                "no el token, ni el correo, ni una dirección.")
     duracion = max(15.0, min(float(duracion or 60), 150.0))
     palabras = len(narracion.split())
     if palabras < duracion * 1.8 and not st.session_state.pop("guion_corto", False):
@@ -1268,6 +1298,7 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
         from PIL import Image, ImageDraw, ImageFont, ImageOps
 
         fallos = []
+        ORIGEN.clear()
 
         def pedir(d):
             try:
@@ -1356,7 +1387,8 @@ def crear_video(escenas, narracion="", marca="OGEXEIS", duracion=60):
     st.session_state.camara = {"tipo": "video", "src": url, "enlace": url,
                                "nombre": "Tu video", "etiqueta": "VIDEO"}
     st.session_state.vista = [1.0, 0, 0]
-    return f"Video de {segundos:.0f} segundos con {len(imagenes)} imágenes creado y en pantalla. Enlace: {url}"
+    usadas = ", ".join(f"{ORIGEN.count(o)} de {o}" for o in dict.fromkeys(ORIGEN))
+    return f"Video de {segundos:.0f} segundos creado y en pantalla. Imágenes: {usadas}. Enlace: {url}"
 
 
 HERRAMIENTA_CREAR = {
