@@ -1055,6 +1055,8 @@ def publicar_con_archivo(slug, argumentos, campos):
 
 def correr_accion(slug, argumentos):
     try:
+        if slug == "VIDEO_REAL":
+            return generar_video_real(argumentos)
         campos = [k for k, v in argumentos.items()
                   if k == "file_to_upload" or (isinstance(v, dict) and "s3key" in v)]
         if campos:
@@ -1448,6 +1450,75 @@ def obtener_formato(renovar=False):
             "giro final y pregunta para comentar.")
 
 
+# ---------------------------------------------------------------------------
+# Video realista (Gemini Omni, de pago: solo tras tocar Confirmar)
+# ---------------------------------------------------------------------------
+def pedir_video_real(descripcion, duracion=10):
+    if not secret("GEMINI_VIDEO_API_KEY"):
+        return ("Para video realista falta GEMINI_VIDEO_API_KEY en los Secrets: una clave de un proyecto "
+                "de Google con facturación activada.")
+    duracion = int(max(3, min(float(duracion or 10), 15)))
+    st.session_state.accion = ("VIDEO_REAL", {
+        "duracion": f"{duracion} segundos", "costo": f"aprox. US${duracion * 0.07:.2f} (se cobra a tu cuenta)",
+        "descripcion": descripcion.strip()})
+    return ("Todavía NO se ha generado. Dile en una frase qué escena harás, la duración y el costo, y que "
+            "toque Confirmar.")
+
+
+def generar_video_real(datos):
+    clave = {"x-goog-api-key": (secret("GEMINI_VIDEO_API_KEY") or "").strip()}
+    try:
+        r = requests.post(
+            "https://generativelanguage.googleapis.com/v1beta/interactions", headers=clave,
+            json={"model": "gemini-omni-1.2-flash", "input": datos["descripcion"],
+                  "response_format": {"type": "video", "aspect_ratio": "9:16", "resolution": "720p",
+                                      "duration": datos["duracion"].split()[0] + "s", "delivery": "uri"}},
+            timeout=600)
+        if not r.ok:
+            pista = " Revisa que la facturación esté activada en ese proyecto." if r.status_code in (402, 403, 429) else ""
+            return False, f"Google {r.status_code}.{pista} {r.text[:250]}"
+        videos = [c for paso in r.json().get("steps", []) if paso.get("type") == "model_output"
+                  for c in paso.get("content", []) if c.get("type") == "video"]
+        if not videos:
+            return False, "Google no devolvió video; puede que la escena no pasara sus filtros."
+        if videos[0].get("data"):
+            contenido = base64.b64decode(videos[0]["data"])
+        else:
+            for _ in range(60):  # el archivo tarda un poco en estar listo
+                d = requests.get(videos[0]["uri"], headers=clave, timeout=180)
+                if d.ok:
+                    break
+                time.sleep(5)
+            d.raise_for_status()
+            contenido = d.content
+    except Exception as e:
+        return False, f"No se pudo generar: {e}"
+    st.session_state.video = contenido
+    st.session_state.titulo_video = "OGEXEIS"
+    st.session_state.pop("url_video", None)
+    try:
+        url = guardar_video(contenido)
+    except Exception as e:
+        return False, f"Se generó pero no pude guardarlo en Supabase: {e}"
+    st.session_state.url_video = url
+    st.session_state.camara = {"tipo": "video", "src": url, "enlace": url,
+                               "nombre": "Tu video", "etiqueta": "VIDEO"}
+    st.session_state.vista = [1.0, 0, 0]
+    return True, "Ahí está tu video realista. Toca play; con Abrir lo descargas."
+
+
+HERRAMIENTA_REAL = {
+    "name": "video_real",
+    "description": "Video REALISTA generado con IA: personas moviéndose y hablando, como grabado con celular "
+                   "o de cine, con sonido. Un solo clip de 3 a 15 segundos. Es de pago.",
+    "parameters": {"type": "OBJECT", "properties": {
+        "descripcion": {"type": "STRING", "description": "En inglés, muy detallada: persona, lugar, cámara, "
+                        "luz, acciones, sonido y, entre comillas, lo que dice en español dominicano. Una sola toma."},
+        "duracion": {"type": "NUMBER", "description": "Segundos, 10 si no pide otra cosa"},
+    }, "required": ["descripcion"]},
+}
+
+
 def preguntar_gemini(historial, memorias, adjuntos=()):
     modelo = secret("GEMINI_MODEL", "gemini-3.5-flash-lite")
     recuerdos = "\n".join(f"- {m['content']}" for m in memorias)
@@ -1483,6 +1554,10 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
         "crear_video: cuando pida un video, escribe tú el guion y llámala de una vez, sin pedirle que grabe. "
         "El video lleva imágenes generadas con IA con movimiento de cámara, voz y subtítulos; no son escenas filmadas. "
     )
+    sistema += (
+        "Si pide un video realista, natural, como grabado, cinematográfico o de una persona hablando, usa "
+        "video_real y NO crear_video. crear_video es el de imágenes con narración. "
+    )
     if "video" in st.session_state:
         sistema += "Ya tienes un video suyo cargado. "
     if st.session_state.get("url_video"):
@@ -1490,7 +1565,7 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
     if st.session_state.get("ultimo_resultado"):
         sistema += f"Resultado de la última acción confirmada: {st.session_state.ultimo_resultado} "
     herramientas = [{**HERRAMIENTAS[0], "functionDeclarations":
-                     HERRAMIENTAS[0]["functionDeclarations"] + [HERRAMIENTA_VIDEO, HERRAMIENTA_CREAR]}]
+                     HERRAMIENTAS[0]["functionDeclarations"] + [HERRAMIENTA_VIDEO, HERRAMIENTA_CREAR, HERRAMIENTA_REAL]}]
     pedido_video = historial[-1]["text"].lower()
     renovar = bool(re.search(r"\b(actualiza|investiga|busca)\w*.*\b(formato|virales?)\b", pedido_video))
     if renovar or re.search(r"v[ií]deo", pedido_video):
@@ -1552,7 +1627,9 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
         contenido.append({"role": "model", "parts": partes})
         args = llamada.get("args", {})
         herramienta = llamada.get("name")
-        if herramienta == "crear_video":
+        if herramienta == "video_real":
+            resultado = pedir_video_real(args.get("descripcion", ""), args.get("duracion") or 10)
+        elif herramienta == "crear_video":
             resultado = crear_video(args.get("escenas"), args.get("narracion", ""),
                                     args.get("marca") or "OGEXEIS", args.get("duracion") or 60)
         elif herramienta == "editar_video":
@@ -1971,13 +2048,15 @@ if prompt:
         st.rerun()
     accion = st.session_state.get("accion")
     dicho = prompt.lower().strip(" .!¡,")
-    if accion and dicho in ("confirmo", "sí confirmo", "si confirmo", "confirmado", "sí, confirmo", "si, confirmo"):
+    if accion and accion[0] == "VIDEO_REAL" and not decision and dicho.startswith(("confirmo", "sí confirmo")):
+        resp, ok_resp = "Como cuesta dinero, toca el botón Confirmar.", True
+    elif accion and dicho in ("confirmo", "sí confirmo", "si confirmo", "confirmado", "sí, confirmo", "si, confirmo"):
         st.session_state.pop("accion")
         hero("pensando")
         hecho, detalle = correr_accion(*accion)
         st.session_state.ultimo_resultado = f"{accion[0]}: {detalle[:1500]}"
         if hecho:
-            resp = "Hecho, mi hermano."
+            resp = detalle if accion[0] == "VIDEO_REAL" else "Hecho, mi hermano."
             if accion[0].startswith("TIKTOK"):
                 resp = "TikTok recibió el video. Puede tardar unos minutos en aparecer; revísalo en tu perfil."
         elif "unaudited" in detalle.lower():
