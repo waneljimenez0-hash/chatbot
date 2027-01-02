@@ -537,7 +537,7 @@ def hero(estado="silencio", dur=0):
     ).replace("</", "<\\/")
     html = (
         HERO_HTML.replace("__ESTADO__", estado)
-        .replace("__PIE__", "58px" if st.session_state.get("accion") else "6px")
+        .replace("__PIE__", "58px" if st.session_state.get("accion") or st.session_state.get("enlace") else "6px")
         .replace("__VOZ__", json.dumps(st.session_state.get("voz", True)))
         .replace("__DUR__", str(int(dur)))
         .replace("__CAM__", cam_json)
@@ -570,7 +570,7 @@ iframe{background:transparent}
   height:auto!important;flex:none!important}
 .st-key-bsi{left:5%}
 .st-key-bno{right:5%}
-.st-key-bsi button{background:#16a34a!important;border-color:#22c55e!important;color:#fff!important}
+.st-key-bsi button,.st-key-bsi a{background:#16a34a!important;border-color:#22c55e!important;color:#fff!important}
 .st-key-bno button{background:#4b5563!important;border-color:#9ca3af!important;color:#fff!important}
 .st-key-cabina{position:relative}
 .st-key-bvoz,.st-key-bsil{position:absolute!important;top:264px;z-index:20;width:140px!important;height:auto!important;flex:none!important}
@@ -1584,7 +1584,7 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
         )
         # Si habla de sus redes o tienda, se consulta de una vez, sin depender del modelo
         ultimo = historial[-1]["text"].lower()
-        if (re.search(r"instagram|tik ?tok|facebook|youtube|shopify|mis redes|mi perfil|seguidores", ultimo)
+        if (re.search(r"conectad|conexi[oó]n|tienes acceso", ultimo)
                 and not re.search(r"\b(crea\w*|haz\w*|genera\w*|edita\w*|s[uú]be\w*|publ[ií]ca\w*)", ultimo)):
             sistema += ("\nConsulta recién hecha a sus cuentas (dice cuáles están conectadas y qué "
                         "acciones hay): " + apps_buscar(historial[-1]["text"])[:12000])
@@ -1593,7 +1593,7 @@ def preguntar_gemini(historial, memorias, adjuntos=()):
         for m in historial
         if m.get("ok", True) and not (m["role"] == "model" and re.search(
             r"no estoy conectado|no me he metido|no puedo (meterme|entrar)|no tengo una herramienta", m["text"], re.I))
-    ][-20:]
+    ][-12:]
     while contenido and contenido[0]["role"] != "user":
         contenido.pop(0)
     contenido[-1]["parts"].extend(adjuntos)
@@ -1677,12 +1677,19 @@ def voz_bytes(texto):
         "h": ("es-DO-EmilioNeural", "+0%", "+0Hz"),
     }.get(st.session_state.genero, ("es-DO-RamonaNeural", "+0%", "+0Hz"))
 
-    async def generar():
+    async def una(frase):
         audio = b""
-        async for trozo in edge_tts.Communicate(limpio, voz, rate=ritmo, pitch=tono).stream():
+        async for trozo in edge_tts.Communicate(frase, voz, rate=ritmo, pitch=tono).stream():
             if trozo["type"] == "audio":
                 audio += trozo["data"]
         return audio
+
+    async def generar():  # las frases se generan a la vez y luego se unen
+        frases = [f for f in re.split(r"(?<=[.!?])\s+", limpio) if re.search(r"\w", f)]
+        if len(frases) > 6 or not frases:
+            frases = textwrap.wrap(limpio, max(200, len(limpio) // 5))
+        partes = await asyncio.gather(*(una(f) for f in frases))
+        return b"".join(partes) if all(partes) else b""
 
     error = ""
     for _ in range(2):  # reintenta para no cambiar de voz
@@ -2027,6 +2034,8 @@ adjuntos, avisos = leer_adjuntos([f for f in archivos if f not in pesados])
 for aviso in avisos:
     st.toast(aviso)
 decision = st.session_state.pop("decision", None)
+if st.session_state.get("enlace"):
+    enlace_anterior = st.session_state.pop("enlace")
 if decision:
     texto = decision
 prompt = texto.strip()
@@ -2079,6 +2088,20 @@ if prompt:
         resp = (f"Listo para subir a TikTok, público.\nTexto: {titulo} #OGEXEIS #tecnologia\n"
                 "Toca Confirmar.")
         ok_resp = True
+    elif hay_apps() and (pide := re.fullmatch(
+            r"(?:jarvis[, ]+)?(?:con[eé]ctate|con[eé]ctame|conecta|conectar)\s+(?:(?:a|al|con|mi|el|la)\s+)*([\w ]{2,30})",
+            dicho)):
+        nombre = pide[1].strip()
+        try:
+            estado = mcp_conectar({"x": "twitter", "google ads": "googleads"}.get(nombre, nombre.replace(" ", "")))
+            if estado["activa"]:
+                resp = f"{nombre.title()} ya está conectada, mi hermano."
+            else:
+                st.session_state.enlace = (nombre.title(), estado["url"])
+                resp = f"Toca el botón para iniciar sesión en {nombre.title()}."
+            ok_resp = True
+        except Exception as e:
+            resp, ok_resp = f"No pude conectar {nombre}: {e}", False
     elif cmd == "cerrar_cam":
         st.session_state.pop("camara", None)
         resp, ok_resp = "Cámara cerrada, señor.", True
@@ -2143,6 +2166,12 @@ if st.session_state.get("accion"):
             st.button("✅ Confirmar", on_click=decidir, args=("Confirmo",), use_container_width=True)
         with st.container(key="bno"):
             st.button("Rechazar", on_click=decidir, args=("Rechazar",), use_container_width=True)
+
+if st.session_state.get("enlace") and not st.session_state.get("accion"):
+    with botones_ph.container():
+        with st.container(key="bsi"):
+            st.link_button(f"🔗 Entrar a {st.session_state.enlace[0]}", st.session_state.enlace[1],
+                           use_container_width=True)
 
 if audio_nuevo:
     reproducir(audio_nuevo, True)
